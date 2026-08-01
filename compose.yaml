@@ -1,0 +1,30 @@
+# Local development stack (production-like, containerized server).
+# For the recommended lightweight mode, run only the gcs service:
+#   docker compose up -d gcs && pnpm dev
+# Apple Container has no native compose support — use Container-Compose
+# (https://github.com/Mcrich23/Container-Compose) or Docker / OrbStack.
+services:
+  server:
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    ports: ["8787:8787"]
+    environment:
+      PORT: "8787"
+      NODE_ENV: development
+      GCS_BUCKET: altdrop-local-sites
+      STORAGE_EMULATOR_HOST: http://gcs:4443
+      AUTH_MODE: emulate
+      DEV_USER_EMAIL: dev@example.com
+      ADMIN_EMAILS: dev@example.com
+      PUBLIC_ORIGIN: http://localhost:8787
+    depends_on: [gcs]
+  gcs:
+    image: fsouza/fake-gcs-server:latest
+    command: >-
+      -scheme http -port 4443
+      -external-url http://gcs:4443
+      -public-host gcs:4443
+    ports: ["4443:4443"]
+    volumes:
+      - ./.local/gcs-data:/data

@@ -1,0 +1,25 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# local dev
+.env
+.env.local
+.local/
+
+# playwright
+playwright-report/
+test-results/
+e2e/.auth/
+
+# terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+.terraform.lock.hcl
+
+# os
+.DS_Store

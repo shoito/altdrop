@@ -1,0 +1,10 @@
+# E2E stack: fake-gcs-server only. The server runs on the host
+# (started by Playwright's webServer with AUTH_MODE=emulate).
+services:
+  gcs:
+    image: fsouza/fake-gcs-server:latest
+    command: >-
+      -scheme http -port 4443
+      -external-url http://localhost:4443
+      -public-host localhost:4443
+    ports: ["4443:4443"]
