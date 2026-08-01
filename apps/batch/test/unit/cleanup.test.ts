@@ -6,9 +6,9 @@ import {
   siteObjectPrefix,
   stagingObjectName,
 } from '@altdrop/shared/meta-keys'
+import { MemoryStorage } from '@altdrop/storage/memory'
 import { describe, expect, it } from 'vitest'
 import { cleanup, type Logger } from '../../src/cleanup.js'
-import { MemoryStorage } from '../helpers/memory-storage.js'
 
 const NOW = new Date('2026-08-01T04:00:00Z')
 const HOUR_MS = 60 * 60 * 1000

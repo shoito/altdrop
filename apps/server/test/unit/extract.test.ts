@@ -1,10 +1,10 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MemoryStorage } from '@altdrop/storage/memory'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ExtractError, extractZipToStorage } from '../../src/server/lib/extract.js'
 import { makeZipBuffer } from '../helpers/app.js'
-import { MemoryStorage } from '../helpers/memory-storage.js'
 
 // Pipeline tests with real zip bytes (built via fflate) going through yauzl.
 

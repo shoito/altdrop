@@ -23,9 +23,9 @@ importers:
       '@altdrop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@google-cloud/storage':
-        specifier: ^7.21.0
-        version: 7.21.0
+      '@altdrop/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
     devDependencies:
       '@types/node':
         specifier: ^24.13.3
@@ -45,6 +45,9 @@ importers:
       '@altdrop/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@altdrop/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@google-cloud/storage':
         specifier: ^7.16.0
         version: 7.21.0
@@ -146,6 +149,25 @@ importers:
         specifier: ^4.0.0
         version: 4.4.3
     devDependencies:
+      typescript:
+        specifier: ^5.9.2
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.0
+        version: 4.1.10(@types/node@24.13.3)(vite@8.2.0(@types/node@24.13.3)(esbuild@0.28.1)(tsx@4.23.1)(yaml@2.9.0))
+
+  packages/storage:
+    dependencies:
+      '@google-cloud/storage':
+        specifier: ^7.21.0
+        version: 7.21.0
+      p-limit:
+        specifier: ^6.1.0
+        version: 6.2.0
+    devDependencies:
+      '@types/node':
+        specifier: ^24.13.3
+        version: 24.13.3
       typescript:
         specifier: ^5.9.2
         version: 5.9.3

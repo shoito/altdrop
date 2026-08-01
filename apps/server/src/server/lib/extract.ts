@@ -1,9 +1,9 @@
 import { MAX_UNCOMPRESSED_BYTES } from '@altdrop/shared/limits'
 import { siteObjectPrefix } from '@altdrop/shared/meta-keys'
+import type { StoragePort } from '@altdrop/storage/port'
 import { lookup } from 'mrmime'
 import pLimit from 'p-limit'
 import yauzl from 'yauzl'
-import type { StoragePort } from './storage.js'
 import { planZipEntries, type RawZipEntry, type ZipPlanError } from './zip-plan.js'
 
 // Zip extraction pipeline (§4.3). yauzl reads the central directory with

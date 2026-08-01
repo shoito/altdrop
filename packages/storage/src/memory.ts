@@ -5,10 +5,11 @@ import {
   type ResumableSessionOptions,
   type SaveOptions,
   type StoragePort,
-} from '../../src/server/lib/storage.js'
+} from './port.js'
 
 // In-memory StoragePort reproducing GCS generation/metageneration
-// preconditions (§11) so handler tests can exercise optimistic locking.
+// preconditions (§11) so unit tests can exercise optimistic locking, plus
+// hooks to inject concurrency conflicts and transient failures.
 
 interface StoredObject {
   data: Uint8Array
@@ -22,6 +23,12 @@ export class MemoryStorage implements StoragePort {
   readonly objects = new Map<string, StoredObject>()
   private generationCounter = 0
   readonly sessions: { name: string; opts: ResumableSessionOptions }[] = []
+  /** Chronological log of mutating operations, e.g. "delete:meta/abc". */
+  readonly ops: string[] = []
+  /** setMetadata on these names fails once with PreconditionFailedError (412). */
+  readonly preconditionFailOnce = new Set<string>()
+  /** delete on these names always throws (simulates a transient GCS error). */
+  readonly failDeletes = new Set<string>()
 
   private info(name: string, obj: StoredObject): ObjectInfo {
     return {
@@ -33,6 +40,25 @@ export class MemoryStorage implements StoragePort {
       generation: obj.generation,
       metageneration: obj.metageneration,
     }
+  }
+
+  /** Seed an object without going through save() (test setup shorthand). */
+  put(name: string, opts: { size?: number; metadata?: Record<string, string> } = {}): void {
+    this.generationCounter += 1
+    this.objects.set(name, {
+      data: new Uint8Array(opts.size ?? 0),
+      metadata: { ...(opts.metadata ?? {}) },
+      generation: this.generationCounter,
+      metageneration: 1,
+    })
+  }
+
+  has(name: string): boolean {
+    return this.objects.has(name)
+  }
+
+  names(prefix = ''): string[] {
+    return [...this.objects.keys()].filter((n) => n.startsWith(prefix)).sort()
   }
 
   async getInfo(name: string): Promise<ObjectInfo | null> {
@@ -57,6 +83,7 @@ export class MemoryStorage implements StoragePort {
   }
 
   async save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void> {
+    this.ops.push(`save:${name}`)
     const existing = this.objects.get(name)
     if (opts?.ifGenerationMatch !== undefined) {
       const currentGeneration = existing?.generation ?? 0
@@ -79,7 +106,20 @@ export class MemoryStorage implements StoragePort {
       .map(([name, obj]) => this.info(name, obj))
   }
 
+  async listPrefixes(prefix: string, delimiter: string): Promise<string[]> {
+    const out = new Set<string>()
+    for (const name of this.objects.keys()) {
+      if (!name.startsWith(prefix)) continue
+      const rest = name.slice(prefix.length)
+      const idx = rest.indexOf(delimiter)
+      if (idx >= 0) out.add(prefix + rest.slice(0, idx + 1))
+    }
+    return [...out].sort()
+  }
+
   async delete(name: string, opts?: { ignoreNotFound?: boolean }): Promise<void> {
+    this.ops.push(`delete:${name}`)
+    if (this.failDeletes.has(name)) throw new Error(`injected delete failure: ${name}`)
     if (!this.objects.delete(name) && !opts?.ignoreNotFound) {
       throw new ObjectNotFoundError(name)
     }
@@ -87,7 +127,7 @@ export class MemoryStorage implements StoragePort {
 
   async deletePrefix(prefix: string): Promise<void> {
     for (const name of [...this.objects.keys()]) {
-      if (name.startsWith(prefix)) this.objects.delete(name)
+      if (name.startsWith(prefix)) await this.delete(name, { ignoreNotFound: true })
     }
   }
 
@@ -96,6 +136,8 @@ export class MemoryStorage implements StoragePort {
     metadata: Record<string, string>,
     opts?: { ifMetagenerationMatch?: number },
   ): Promise<void> {
+    this.ops.push(`setMetadata:${name}`)
+    if (this.preconditionFailOnce.delete(name)) throw new PreconditionFailedError()
     const obj = this.objects.get(name)
     if (!obj) throw new ObjectNotFoundError(name)
     if (

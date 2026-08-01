@@ -12,8 +12,11 @@ WORKDIR /repo
 COPY --from=pruner /repo/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /repo/out/full/ .
+# turbo prune does not copy root files outside the workspaces; the per-package
+# tsconfigs extend this one.
+COPY --from=pruner /repo/tsconfig.base.json .
 RUN pnpm turbo run build --filter=@altdrop/batch
-RUN pnpm deploy --filter=@altdrop/batch --prd /out
+RUN pnpm deploy --legacy --filter=@altdrop/batch --prod /out
 
 FROM node:24-slim AS runner
 WORKDIR /app

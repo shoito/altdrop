@@ -1,6 +1,7 @@
-// StoragePort: thin abstraction over GCS operations so unit tests can run
-// against an in-memory implementation that reproduces generation/metageneration
-// preconditions. See docs/design/application.md §11.
+// StoragePort: thin abstraction over GCS operations shared by apps/server and
+// apps/batch, so unit tests can run against an in-memory implementation that
+// reproduces generation/metageneration preconditions.
+// See docs/design/application.md §11.
 
 export class PreconditionFailedError extends Error {
   constructor(message = 'precondition failed') {
@@ -45,9 +46,13 @@ export interface StoragePort {
   read(name: string): Promise<Uint8Array | null>
   readStream(name: string): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null>
   save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void>
+  /** List all objects under a prefix (implementations paginate internally). */
   list(prefix: string): Promise<ObjectInfo[]>
+  /** List sub-prefixes directly under a prefix (GCS delimiter listing). */
+  listPrefixes(prefix: string, delimiter: string): Promise<string[]>
   delete(name: string, opts?: { ignoreNotFound?: boolean }): Promise<void>
   deletePrefix(prefix: string): Promise<void>
+  /** Merge custom metadata. Throws PreconditionFailedError on metageneration mismatch. */
   setMetadata(
     name: string,
     metadata: Record<string, string>,

@@ -14,7 +14,7 @@ import {
   STAGING_PREFIX,
   siteObjectPrefix,
 } from '@altdrop/shared/meta-keys'
-import { type BatchStorage, PreconditionFailedError, type StorageObject } from './storage.js'
+import { type ObjectInfo, PreconditionFailedError, type StoragePort } from '@altdrop/storage/port'
 
 export interface Logger {
   info(message: string, fields?: Record<string, unknown>): void
@@ -55,7 +55,7 @@ async function runLimited<T>(
  * attempted, so a partial failure never blocks the remaining objects.
  */
 async function deletePrefix(
-  storage: BatchStorage,
+  storage: StoragePort,
   prefix: string,
   stats: CleanupStats,
 ): Promise<void> {
@@ -74,8 +74,8 @@ async function deletePrefix(
 }
 
 async function deleteMetaMarker(
-  storage: BatchStorage,
-  obj: StorageObject,
+  storage: StoragePort,
+  obj: ObjectInfo,
   stats: CleanupStats,
 ): Promise<void> {
   await storage.delete(obj.name, { ignoreNotFound: true })
@@ -83,21 +83,21 @@ async function deleteMetaMarker(
   stats.deletedBytes += obj.size
 }
 
-function siteIdOfMeta(obj: StorageObject): string | null {
+function siteIdOfMeta(obj: ObjectInfo): string | null {
   const siteId = obj.name.slice(META_PREFIX.length)
   return isSiteId(siteId) ? siteId : null
 }
 
 /** Phase 1: delete sites whose expires-at has passed. */
 async function deleteExpiredSites(
-  storage: BatchStorage,
+  storage: StoragePort,
   now: Date,
   logger: Logger,
   stats: CleanupStats,
 ): Promise<void> {
   for (const obj of await storage.list(META_PREFIX)) {
     const siteId = siteIdOfMeta(obj)
-    const meta = siteId ? decodeSiteMeta(siteId, obj.metadata) : null
+    const meta = siteId ? decodeSiteMeta(siteId, obj.metadata ?? {}) : null
     if (!siteId || !meta) continue
 
     try {
@@ -138,7 +138,7 @@ async function deleteExpiredSites(
 
 /** Phase 2: GC uploads stuck in state=uploading for more than UPLOAD_GC_HOURS. */
 async function gcStaleUploads(
-  storage: BatchStorage,
+  storage: StoragePort,
   now: Date,
   logger: Logger,
   stats: CleanupStats,
@@ -146,7 +146,7 @@ async function gcStaleUploads(
   const cutoff = now.getTime() - UPLOAD_GC_HOURS * 60 * 60 * 1000
   for (const obj of await storage.list(META_PREFIX)) {
     const siteId = siteIdOfMeta(obj)
-    const meta = siteId ? decodeSiteMeta(siteId, obj.metadata) : null
+    const meta = siteId ? decodeSiteMeta(siteId, obj.metadata ?? {}) : null
     if (!siteId || !meta) continue
     if (meta.state !== 'uploading' || Date.parse(meta.createdAt) >= cutoff) continue
 
@@ -166,7 +166,7 @@ async function gcStaleUploads(
 
 /** Phase 3: delete sites/{siteId}/ prefixes that have no meta marker. */
 async function gcOrphanPrefixes(
-  storage: BatchStorage,
+  storage: StoragePort,
   logger: Logger,
   stats: CleanupStats,
 ): Promise<void> {
@@ -194,7 +194,7 @@ async function gcOrphanPrefixes(
  * decides the exit code from stats.failures.
  */
 export async function cleanup(
-  storage: BatchStorage,
+  storage: StoragePort,
   now: Date,
   logger: Logger,
 ): Promise<CleanupStats> {

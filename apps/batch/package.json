@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@altdrop/shared": "workspace:*",
-    "@google-cloud/storage": "^7.21.0"
+    "@altdrop/storage": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

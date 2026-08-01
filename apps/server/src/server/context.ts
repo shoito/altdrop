@@ -1,8 +1,8 @@
+import type { StoragePort } from '@altdrop/storage/port'
 import type { JWTVerifyGetKey } from 'jose'
 import type { Env } from './env.js'
 import type { MetaCache } from './lib/meta-cache.js'
 import type { Semaphore } from './lib/semaphore.js'
-import type { StoragePort } from './lib/storage.js'
 
 /** Hono generics: request-scoped variables set by middleware. */
 export type AppEnv = {

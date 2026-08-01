@@ -1,9 +1,9 @@
 import { isExpired, isSiteId, type SiteMeta, siteObjectPrefix } from '@altdrop/shared/meta-keys'
+import type { ObjectInfo } from '@altdrop/storage/port'
 import { Hono } from 'hono'
 import type { AppContext, AppEnv } from '../context.js'
 import { readMeta } from '../lib/meta.js'
 import { lastSegmentHasDot, resolveSitePath } from '../lib/serve-path.js'
-import type { ObjectInfo } from '../lib/storage.js'
 
 // Site serving (§3.6). Isolation comes from the dedicated serving origin
 // (§8), so no CSP is attached to these responses.

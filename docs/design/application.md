@@ -575,7 +575,7 @@ COPY --from=pruner /repo/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /repo/out/full/ .
 RUN pnpm turbo run build --filter=@altdrop/server
-RUN pnpm deploy --filter=@altdrop/server --prd /out
+RUN pnpm deploy --filter=@altdrop/server --prod /out
 
 FROM node:24-slim AS runner
 WORKDIR /app

@@ -1,12 +1,12 @@
 import { execSync } from 'node:child_process'
 import { stagingObjectName } from '@altdrop/shared/meta-keys'
 import type { SiteSummary } from '@altdrop/shared/schemas'
+import { GcsStorage } from '@altdrop/storage/gcs'
+import { PreconditionFailedError } from '@altdrop/storage/port'
 import { Storage } from '@google-cloud/storage'
 import { GenericContainer, type StartedTestContainer } from 'testcontainers'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/server/app.js'
-import { GcsStorage } from '../../src/server/lib/gcs-storage.js'
-import { PreconditionFailedError } from '../../src/server/lib/storage.js'
 import {
   asSiteUser,
   asUser,

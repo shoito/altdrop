@@ -18,6 +18,7 @@ import {
   listQuerySchema,
   redeploySchema,
 } from '@altdrop/shared/schemas'
+import { PreconditionFailedError } from '@altdrop/storage/port'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
 import type { AppContext, AppEnv } from '../context.js'
@@ -28,7 +29,6 @@ import { computeExtendedExpiry, initialExpiresAt } from '../lib/expiry.js'
 import { extractZipToStorage } from '../lib/extract.js'
 import { createMeta, type MetaRecord, readMeta, toSummary, updateMeta } from '../lib/meta.js'
 import { newSiteId } from '../lib/site-id.js'
-import { PreconditionFailedError } from '../lib/storage.js'
 import { csrfGuard } from '../middleware/csrf.js'
 
 // Management API (/api/*). Composed with method chaining for Hono RPC typing.

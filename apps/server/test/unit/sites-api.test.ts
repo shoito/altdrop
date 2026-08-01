@@ -1,10 +1,10 @@
 import { MAX_ZIP_BYTES } from '@altdrop/shared/limits'
 import { isSiteId, metaObjectName, stagingObjectName } from '@altdrop/shared/meta-keys'
 import type { SiteSummary } from '@altdrop/shared/schemas'
+import { PreconditionFailedError } from '@altdrop/storage/port'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { readMeta } from '../../src/server/lib/meta.js'
 import { Semaphore } from '../../src/server/lib/semaphore.js'
-import { PreconditionFailedError } from '../../src/server/lib/storage.js'
 import {
   ADMIN,
   asSiteUser,

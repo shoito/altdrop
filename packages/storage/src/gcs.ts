@@ -1,7 +1,6 @@
 import { Readable } from 'node:stream'
-import { type Bucket, Storage } from '@google-cloud/storage'
+import { type Bucket, type GetFilesOptions, Storage } from '@google-cloud/storage'
 import pLimit from 'p-limit'
-import type { Env } from '../env.js'
 import {
   type ObjectInfo,
   ObjectNotFoundError,
@@ -9,10 +8,13 @@ import {
   type ResumableSessionOptions,
   type SaveOptions,
   type StoragePort,
-} from './storage.js'
+} from './port.js'
 
-// Real GCS implementation of StoragePort. STORAGE_EMULATOR_HOST is picked up
-// automatically by @google-cloud/storage.
+// Real GCS implementation of StoragePort. Listing paginates explicitly so a
+// large bucket never materializes one giant page.
+
+const PAGE_SIZE = 1000
+const DELETE_CONCURRENCY = 16
 
 interface GcsErrorLike {
   code?: number | string
@@ -47,22 +49,19 @@ function toObjectInfo(name: string, md: GcsMetadata): ObjectInfo {
 export class GcsStorage implements StoragePort {
   constructor(private readonly bucket: Bucket) {}
 
-  static fromEnv(env: Env): GcsStorage {
+  static create(bucketName: string, emulatorHost?: string): GcsStorage {
     // @google-cloud/storage v7 uses STORAGE_EMULATOR_HOST verbatim as the JSON
     // API base URL (it never appends the /storage/v1 suffix fake-gcs-server
     // serves), so route the emulator host through apiEndpoint instead and keep
     // the raw env var away from the client.
     let storage: Storage
-    if (env.STORAGE_EMULATOR_HOST) {
+    if (emulatorHost) {
       delete process.env.STORAGE_EMULATOR_HOST
-      storage = new Storage({
-        apiEndpoint: env.STORAGE_EMULATOR_HOST,
-        projectId: 'local-project',
-      })
+      storage = new Storage({ apiEndpoint: emulatorHost, projectId: 'local-project' })
     } else {
       storage = new Storage()
     }
-    return new GcsStorage(storage.bucket(env.GCS_BUCKET))
+    return new GcsStorage(storage.bucket(bucketName))
   }
 
   async getInfo(name: string): Promise<ObjectInfo | null> {
@@ -112,8 +111,38 @@ export class GcsStorage implements StoragePort {
   }
 
   async list(prefix: string): Promise<ObjectInfo[]> {
-    const [files] = await this.bucket.getFiles({ prefix })
-    return files.map((f) => toObjectInfo(f.name, f.metadata as GcsMetadata))
+    const out: ObjectInfo[] = []
+    let query: GetFilesOptions | null = { prefix, autoPaginate: false, maxResults: PAGE_SIZE }
+    while (query) {
+      const [files, nextQuery] = (await this.bucket.getFiles(query)) as unknown as [
+        { name: string; metadata: GcsMetadata }[],
+        GetFilesOptions | null,
+        unknown,
+      ]
+      for (const f of files) out.push(toObjectInfo(f.name, f.metadata))
+      query = nextQuery
+    }
+    return out
+  }
+
+  async listPrefixes(prefix: string, delimiter: string): Promise<string[]> {
+    const out = new Set<string>()
+    let query: GetFilesOptions | null = {
+      prefix,
+      delimiter,
+      autoPaginate: false,
+      maxResults: PAGE_SIZE,
+    }
+    while (query) {
+      const [, nextQuery, apiResponse] = (await this.bucket.getFiles(query)) as unknown as [
+        unknown[],
+        GetFilesOptions | null,
+        { prefixes?: string[] } | undefined,
+      ]
+      for (const p of apiResponse?.prefixes ?? []) out.add(p)
+      query = nextQuery
+    }
+    return [...out].sort()
   }
 
   async delete(name: string, opts?: { ignoreNotFound?: boolean }): Promise<void> {
@@ -130,7 +159,7 @@ export class GcsStorage implements StoragePort {
 
   async deletePrefix(prefix: string): Promise<void> {
     const objects = await this.list(prefix)
-    const limit = pLimit(16)
+    const limit = pLimit(DELETE_CONCURRENCY)
     await Promise.all(
       objects.map((o) => limit(() => this.delete(o.name, { ignoreNotFound: true }))),
     )

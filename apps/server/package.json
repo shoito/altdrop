@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@altdrop/shared": "workspace:*",
+    "@altdrop/storage": "workspace:*",
     "@google-cloud/storage": "^7.16.0",
     "@hono/node-server": "^1.14.0",
     "@hono/zod-validator": "^0.7.0",

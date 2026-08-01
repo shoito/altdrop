@@ -1,11 +1,11 @@
 import { SCHEMA_VERSION, type SiteMeta, siteObjectPrefix } from '@altdrop/shared/meta-keys'
 import { CSRF_HEADER, DEV_USER_HEADER } from '@altdrop/shared/schemas'
+import { MemoryStorage } from '@altdrop/storage/memory'
 import { type Zippable, type ZippableFile, zipSync } from 'fflate'
 import { type CreateAppOptions, createApp } from '../../src/server/app.js'
 import { type Env, parseEnv } from '../../src/server/env.js'
 import { createMeta } from '../../src/server/lib/meta.js'
 import { Semaphore } from '../../src/server/lib/semaphore.js'
-import { MemoryStorage } from './memory-storage.js'
 
 export const OWNER = 'alice@example.com'
 export const OTHER = 'bob@example.com'

@@ -1,17 +1,20 @@
 import { readFile } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { GcsStorage } from '@altdrop/storage/gcs'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { createApp } from './app.js'
 import { parseEnv } from './env.js'
-import { GcsStorage } from './lib/gcs-storage.js'
 
 // Server entry point: parse env, wire GCS storage, attach the SPA static
 // handler behind the API/serve routes, and start the node server.
 
 const env = parseEnv(process.env)
-const app = createApp({ env, storage: GcsStorage.fromEnv(env) })
+const app = createApp({
+  env,
+  storage: GcsStorage.create(env.GCS_BUCKET, env.STORAGE_EMULATOR_HOST),
+})
 
 // dist/public sits next to the compiled dist/index.js; during tsx dev it is
 // ../../dist/public relative to this source file.

@@ -5,7 +5,7 @@ import {
   type SiteMeta,
 } from '@altdrop/shared/meta-keys'
 import type { SiteSummary } from '@altdrop/shared/schemas'
-import type { StoragePort } from './storage.js'
+import type { StoragePort } from '@altdrop/storage/port'
 
 // meta/{siteId} is a zero-byte marker object; custom metadata is the source of truth.
 

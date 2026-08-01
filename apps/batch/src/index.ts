@@ -1,8 +1,8 @@
 // Entry point for the daily cleanup job (Cloud Run Jobs). Assembles the real
 // GCS storage and runs cleanup(); all logic lives in cleanup.ts for testability.
 
+import { GcsStorage } from '@altdrop/storage/gcs'
 import { cleanup, type Logger } from './cleanup.js'
-import { GcsBatchStorage } from './gcs-storage.js'
 
 const logger: Logger = {
   info(message, fields = {}) {
@@ -19,7 +19,7 @@ async function main(): Promise<number> {
     logger.error('GCS_BUCKET environment variable is required')
     return 1
   }
-  const storage = GcsBatchStorage.create(bucketName, process.env.STORAGE_EMULATOR_HOST)
+  const storage = GcsStorage.create(bucketName, process.env.STORAGE_EMULATOR_HOST)
   const stats = await cleanup(storage, new Date(), logger)
   logger.info('cleanup finished', { ...stats })
   return stats.failures > 0 ? 1 : 0
