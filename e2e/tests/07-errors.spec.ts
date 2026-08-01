@@ -1,6 +1,7 @@
 import { MAX_ZIP_BYTES } from '@altdrop/shared/limits'
 import { expect, test } from '@playwright/test'
-import { createAndUpload, listSites, SITES_URL } from '../helpers/api.js'
+import { createAndUpload, listSites } from '../helpers/api.js'
+import { SITES_URL } from '../helpers/env.js'
 import { makeNoIndexZip, makeZipSlipZip, uniqueMarker } from '../helpers/fixtures.js'
 import { pickZip } from '../helpers/ui.js'
 

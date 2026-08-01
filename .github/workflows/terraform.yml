@@ -33,6 +33,10 @@ jobs:
           service_account: ${{ vars.TERRAFORM_SA }} # sa-terraform (SA impersonation)
 
       - uses: hashicorp/setup-terraform@v3
+        with:
+          # Pinned so the CLI matches required_version and the committed
+          # .terraform.lock.hcl across plan and apply.
+          terraform_version: 1.15.6
 
       - name: Terraform fmt
         run: terraform fmt -check -recursive

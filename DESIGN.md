@@ -1,0 +1,243 @@
+---
+version: alpha
+name: altdrop
+description: Visual identity for altdrop, an internal instant hosting service for short-lived static sites. Every site is a checked item with a claim number and a stamped expiry.
+colors:
+  primary: "#3A41A8"
+  primary-hover: "#2F358F"
+  primary-tint: "#E6E8F7"
+  secondary: "#4E5D6A"
+  tertiary: "#9A5F08"
+  tertiary-tint: "#FDF3DC"
+  neutral: "#E9EDF1"
+  surface: "#FFFFFF"
+  on-surface: "#14212B"
+  border: "#CBD5DD"
+  border-strong: "#9FB0BE"
+  error: "#B3261E"
+  error-tint: "#FBE9E7"
+typography:
+  display:
+    fontFamily: IBM Plex Mono
+    fontSize: 28px
+    fontWeight: 600
+    lineHeight: 1.15
+    letterSpacing: -0.02em
+  h1:
+    fontFamily: IBM Plex Mono
+    fontSize: 18px
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: -0.01em
+  h2:
+    fontFamily: IBM Plex Sans
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 1.3
+  body-md:
+    fontFamily: IBM Plex Sans
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.6
+  body-sm:
+    fontFamily: IBM Plex Sans
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.5
+  label-caps:
+    fontFamily: IBM Plex Mono
+    fontSize: 11px
+    fontWeight: 500
+    lineHeight: 1
+    letterSpacing: 0.12em
+  data-md:
+    fontFamily: IBM Plex Mono
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.4
+  data-sm:
+    fontFamily: IBM Plex Mono
+    fontSize: 12px
+    fontWeight: 400
+    lineHeight: 1.4
+  claim:
+    fontFamily: IBM Plex Mono
+    fontSize: 20px
+    fontWeight: 500
+    lineHeight: 1.2
+    letterSpacing: 0.04em
+  button:
+    fontFamily: IBM Plex Sans
+    fontSize: 13px
+    fontWeight: 500
+    lineHeight: 1
+rounded:
+  sm: 3px
+  md: 6px
+  lg: 10px
+  full: 9999px
+spacing:
+  base: 4px
+  xs: 4px
+  sm: 8px
+  md: 16px
+  lg: 24px
+  xl: 40px
+  gutter: 16px
+  margin: 24px
+  content-max: 1080px
+components:
+  dropzone:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.secondary}"
+    rounded: "{rounded.lg}"
+    padding: 40px
+  dropzone-over:
+    backgroundColor: "{colors.primary-tint}"
+    textColor: "{colors.primary}"
+  ticket:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.claim}"
+    rounded: "{rounded.md}"
+    padding: 16px
+  button-primary:
+    backgroundColor: "{colors.primary}"
+    textColor: "{colors.surface}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sm}"
+    padding: 8px
+  button-primary-hover:
+    backgroundColor: "{colors.primary-hover}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sm}"
+    padding: 8px
+  button-secondary-hover:
+    backgroundColor: "{colors.neutral}"
+  button-danger:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.error}"
+    typography: "{typography.button}"
+    rounded: "{rounded.sm}"
+    padding: 8px
+  button-danger-hover:
+    backgroundColor: "{colors.error-tint}"
+  badge:
+    backgroundColor: "{colors.neutral}"
+    textColor: "{colors.secondary}"
+    typography: "{typography.label-caps}"
+    rounded: "{rounded.full}"
+    padding: 4px
+  banner-notice:
+    backgroundColor: "{colors.tertiary-tint}"
+    textColor: "{colors.tertiary}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.sm}"
+    padding: 12px
+  table-header:
+    backgroundColor: "{colors.neutral}"
+    textColor: "{colors.secondary}"
+    typography: "{typography.label-caps}"
+    padding: 12px
+  cell-expiring:
+    backgroundColor: "{colors.tertiary-tint}"
+    textColor: "{colors.tertiary}"
+    typography: "{typography.data-md}"
+  progress-track:
+    backgroundColor: "{colors.neutral}"
+    rounded: "{rounded.full}"
+    height: 6px
+  progress-bar:
+    backgroundColor: "{colors.primary}"
+    rounded: "{rounded.full}"
+---
+
+# altdrop — Visual Identity
+
+## Overview
+
+altdrop is a left-luggage office for websites. You hand over a folder, you get a claim number and a stamped expiry date, and in thirty days the site is swept away. Nothing here is permanent, and the interface should never pretend otherwise.
+
+The audience is internal — developers, designers and PMs sharing a preview, a demo or a PoC with colleagues who will look at it once or twice. They arrive with a specific errand and want to leave with a URL. They are comfortable with monospaced identifiers, byte counts and timestamps; treating that data as something to hide behind friendly language would slow them down, not help them.
+
+So the register is **clerical, not corporate**: a well-run counter with pre-printed forms. Precise, quick, quietly confident. Dense enough that the whole shelf fits on one screen, never cramped. The one thing the design must always make legible is **time remaining** — a site that expires tomorrow should be impossible to miss, and a site with four weeks left should not shout.
+
+Avoid decoration that implies permanence or celebration. No hero imagery, no gradients, no illustration, no congratulatory language on publish. The reward for uploading is a claim number, and that is the whole payoff.
+
+## Colors
+
+The palette is cool paper and stamp ink. It stays deliberately clear of the blue-grey used by code-hosting tools so that altdrop's chrome is never mistaken for the repository it came from.
+
+- **Ledger Paper (#E9EDF1):** A cool blue-grey that fills the page and backs table headers. Slightly deeper than a typical app background so that white cards read as physical items placed on a counter.
+- **Manifest Ink (#14212B):** A blue-black used for all primary text and identifiers. Never pure black — this ink has been mixed, not printed by a laser.
+- **Stamp Indigo (#3A41A8):** The single interactive colour. Links, the primary action, the progress bar and the drag-over state. Reserved strictly for things the person can act on, so its presence always means "this responds".
+- **Claim Amber (#9A5F08):** The clock. Expiry warnings, the redeploy banner, and any row within three days of deletion. This colour means *time*, never *error* — the two must not be confused.
+- **Void Red (#B3261E):** Destruction and failure only: delete, rejected uploads, error messages.
+- **Counter Slate (#4E5D6A):** Secondary text — owners, timestamps, byte counts, helper copy.
+- **Rule (#CBD5DD):** Hairlines. Every boundary in the product is drawn with this, one pixel, no exceptions.
+
+All foreground pairings meet WCAG AA (4.5:1) against both Ledger Paper and white; the lowest measured pair is Claim Amber on its own tint at 4.74:1.
+
+## Typography
+
+Two faces from the same engineered family, used for opposite jobs.
+
+- **Display and headings — IBM Plex Mono, 600.** Monospace is the risk this design takes, and it is taken on purpose: every primary object in altdrop *is* an identifier (`q9m8rxu9eym0ao62ar09`), so setting the headings in the same voice as the data makes the page read as a typed form rather than a marketing surface. Kept tight (-0.02em) and small — 28px at most — so it stays clerical instead of theatrical.
+- **Body and controls — IBM Plex Sans, 400/500/600.** Everything a human reads in sentences: instructions, help text, button labels, error messages. Its neutrality is what lets the mono carry personality.
+- **Data — IBM Plex Mono, 400.** Site IDs, URLs, dates, sizes, file counts. Anything a machine produced or that a person may need to compare character by character is monospaced, so columns align without effort.
+- **Labels — IBM Plex Mono, 500, uppercase, 0.12em.** Table headers and eyebrows. Letterspaced capitals evoke the pre-printed field names on a form.
+
+Never set body copy in mono, and never set an identifier in sans. The split is the system: **sans is what altdrop says, mono is what altdrop holds.**
+
+## Layout
+
+A single fixed-max-width column of 1080px, centred, with 24px page margins that collapse to 16px below 640px. The dashboard is one screen: an upload panel above a ledger of sites. There is no sidebar and no second level of navigation, because there is no second place to go.
+
+Spacing follows a 4px scale (4 / 8 / 16 / 24 / 40). Related controls sit 8px apart, groups within a card 16px, cards from each other 24px. Table rows use 12px vertical padding — tight enough that twenty sites fit without scrolling, loose enough to scan.
+
+The ledger is a table, not cards. A table lets a person compare expiry dates down a column, which is the single most common thing they do here; cards would destroy that alignment. Columns run in the order a person needs them: what it is, where it is, who owns it, when it dies, how big it is, what you can do about it.
+
+## Elevation & Depth
+
+The design is flat and stays flat. Hierarchy comes from **tonal layers and hairlines**: white surfaces on Ledger Paper, separated by 1px Rule. There is no shadow on cards, panels, tables or buttons.
+
+Exactly one shadow exists in the product, and it appears only while a file is being dragged over the drop zone (`0 4px 16px rgba(20, 33, 43, 0.12)`). Reserving elevation for that one moment makes the drop target feel like it has physically lifted to receive the file, and the effect only works because nothing else competes with it.
+
+## Shapes
+
+Corners are nearly square: 3px on controls, 6px on panels and banners, 10px on the drop zone. The intent is a form printed on card stock — trimmed and clean, not rounded and soft.
+
+There is one deliberate exception. **Pills (`full`) are reserved for status badges only** — the "アップロード中" marker and any future state chip. Because nothing else in the interface is round, a pill always means "this is a state, not an action".
+
+## Components
+
+**Drop zone.** The largest object on the page and the only one with a dashed 2px Rule border — dashed because it is an opening, not an edge. Idle it is white with Counter Slate copy; on drag-over it fills with Stamp Indigo tint, the border goes solid Stamp Indigo, and the single shadow appears. It contains one line of instruction and two secondary buttons (folder / zip), never a primary button — the primary action is the drop itself.
+
+**Claim ticket.** The signature element. When a site publishes, the result is not a toast that disappears; it is a persistent block inside the upload panel with a dashed top rule echoing the drop zone, the URL set in `claim` mono at 20px, a copy button, and the expiry stamped beside it in `label-caps`. It stays until dismissed, because the claim number is the entire reason the person came.
+
+**Ledger table.** Header row in Ledger Paper with `label-caps`; body rows separated by 1px Rule, white. Identifier-ish columns (URL, created, expiry, size) are mono; the title column is sans. **The expiry cell is the design's alarm**: it shows a relative countdown, and within three days it takes the Claim Amber tint and weight. On the final day the text goes Void Red. Nothing else in a row may use amber or red, or the alarm stops working.
+
+**Buttons.** Three variants, all 3px corners and 13px sans. *Primary* is solid Stamp Indigo with white text and appears at most once per view. *Secondary* is white with a Rule border and Manifest Ink text — the default for row actions like extend and redeploy. *Danger* is white with Void Red text, and takes red fill only on hover. Row actions are small (8px vertical padding) and sit in a single trailing column so the eye can run down them.
+
+**Badge.** The only pill. Ledger Paper fill, Counter Slate `label-caps`, no border.
+
+**Banner.** Claim Amber tint with a 1px Claim Amber border, used for the redeploy mode notice. Errors use the same shape in Void Red tint. Both are inline in the panel they concern; altdrop has no global notification area.
+
+**Progress.** A 6px full-round track in Ledger Paper with a Stamp Indigo bar. During upload it shows real byte progress; during extraction it is indeterminate, because the server cannot report progress on that step and a fake percentage would be a lie.
+
+## Do's and Don'ts
+
+- Do set every identifier, URL, timestamp and byte count in IBM Plex Mono; do set every sentence in IBM Plex Sans
+- Don't use Claim Amber for errors or Void Red for expiry warnings — amber means time, red means loss
+- Do keep Stamp Indigo exclusively for interactive elements, so its presence always signals "actionable"
+- Don't add a second shadow; elevation belongs to the drag-over state alone
+- Do limit each view to one primary button
+- Don't round anything to a pill except a status badge
+- Do write the expiry as a countdown ("あと 3 日"), not only as a date — the remaining time is the decision-relevant fact
+- Don't congratulate on publish; show the claim number and the expiry and get out of the way
+- Do keep the dashboard to a single column with no sidebar; if a feature seems to need a second navigation level, it probably belongs in the row actions
+- Do maintain WCAG AA (4.5:1) for all text, and keep focus rings visible — a 2px Stamp Indigo outline at 2px offset
+- Don't introduce imagery, gradients or illustration; the product's texture is paper, ink and hairlines

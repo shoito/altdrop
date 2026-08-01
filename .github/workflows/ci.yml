@@ -23,6 +23,32 @@ jobs:
       - run: pnpm lint
       - run: pnpm turbo run typecheck test build --affected
 
+  # Build both images on PRs so a broken Dockerfile / turbo prune is caught
+  # here instead of on the main-push deploy.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build server image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          push: false
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+      - name: Build batch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/batch/Dockerfile
+          push: false
+          cache-from: type=gha,scope=batch
+          cache-to: type=gha,mode=max,scope=batch
+
   e2e:
     runs-on: ubuntu-latest
     steps:

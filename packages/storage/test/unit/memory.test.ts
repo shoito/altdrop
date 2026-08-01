@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MemoryStorage } from './memory.js'
-import { ObjectNotFoundError, PreconditionFailedError } from './port.js'
+import { MemoryStorage } from '../../src/memory.js'
+import { ObjectNotFoundError, PreconditionFailedError } from '../../src/port.js'
 
 // These tests pin the GCS semantics the in-memory double must reproduce.
 // Both apps share this double, so a drift here is a drift everywhere.

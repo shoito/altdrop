@@ -17,6 +17,8 @@
 | `claude-review.yml` | `pull_request` | Claude Code Action による自動コードレビュー |
 | `rollback.yml` | `workflow_dispatch` | トラフィック切り戻し(§7) |
 
+ci.yml には **docker ビルドジョブ**も含める(`push: false`、scope 分離)。Dockerfile や `turbo prune` の破綻を PR 時点で検出するため — 実際に `pnpm deploy --prd` のタイポがこれの不在で見逃されていた。
+
 共通事項:
 - Node は `actions/setup-node`(node-version: 24)、pnpm は **`pnpm/action-setup`**(version はルート `package.json` の `packageManager` から自動解決。corepack 非依存)+ pnpm store キャッシュ
 - turbo はリモートキャッシュなしでも `--affected` で PR の変更パッケージのみ実行(`fetch-depth: 0` が必要)
@@ -37,7 +39,8 @@ jobs:
       - uses: actions/setup-node@v6
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run lint typecheck test build --affected
+      - run: pnpm lint
+      - run: pnpm turbo run typecheck test build --affected
 
   e2e:
     runs-on: ubuntu-latest
@@ -93,8 +96,8 @@ jobs:
           file: apps/server/Dockerfile
           push: true
           tags: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/altdrop/server:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server   # batch は scope=batch(スコープを分けないと相互に上書きし合う)
       # (batch も同様に build-push)
       - uses: google-github-actions/deploy-cloudrun@v3     # service 更新
         with:
@@ -238,7 +241,7 @@ GCP は WIF、AWS は OIDC のため、クラウドの長期キーシークレ�
 ### 3.1 構成
 
 - `e2e/` は pnpm workspace メンバー(`@altdrop/e2e`)。`@altdrop/shared` を devDependency に持ち定数(上限値・メタキー)を参照
-- 対象はビルド済み server(`node dist/index.js`、:8787、SPA も同一プロセス配信)+ fake-gcs-server(`compose.e2e.yaml`)。**Vite dev server は使わない**(本番同等経路)
+- 対象はビルド済み server(`node dist/server/index.js`、:8787、SPA も同一プロセス配信)+ fake-gcs-server(`compose.e2e.yaml`)。**Vite dev server は使わない**(本番同等経路)
 - アップロードは `/gcs-upload/*` プロキシ経由(`AUTH_MODE=emulate` 時の標準動作 — application.md §4.4)。fake-gcs-server の CORS 不備を回避する確定構成
 - 削除 → 即 404 の検証は単一インスタンス + meta-cache invalidate により決定的(application.md §3.6)
 
@@ -277,7 +280,7 @@ export default defineConfig({
   },
   globalSetup: './global-setup.ts',   // fake-gcs に altdrop-e2e-sites バケット作成
   webServer: {
-    command: 'pnpm --filter @altdrop/server start',   // ビルド済み dist を起動
+    command: 'pnpm --filter @altdrop/server start',   // ビルド済み dist/server を起動
     url: 'http://localhost:8787/healthz',
     reuseExistingServer: !process.env.CI,
     env: {

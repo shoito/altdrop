@@ -1,0 +1,31 @@
+# Build context for apps/*/Dockerfile (both use `COPY . .` in the pruner
+# stage). Keeping secrets and build artifacts out of the context is what stops
+# .env.local from being baked into an image layer.
+node_modules
+**/node_modules
+.git
+.gitignore
+dist
+**/dist
+.turbo
+**/.turbo
+coverage
+**/coverage
+*.tsbuildinfo
+
+# local dev / secrets
+.env*
+!.env.example
+.local
+tmp
+
+# playwright artifacts
+e2e/playwright-report
+e2e/test-results
+e2e/.auth
+
+# not needed to build the images
+terraform
+docs
+.github
+.claude

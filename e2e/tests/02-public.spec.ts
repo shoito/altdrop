@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { BASE_URL, deploySite, SITES_URL } from '../helpers/api.js'
+import { deploySite } from '../helpers/api.js'
+import { BASE_URL, SITES_URL } from '../helpers/env.js'
 import { assetCss, indexHtml, makeSiteZip, uniqueMarker } from '../helpers/fixtures.js'
 
 // Scenario 2: published content is served from the dedicated serving origin

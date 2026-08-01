@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@altdrop/shared": "workspace:*",
-    "@altdrop/storage": "workspace:*"
+    "@altdrop/storage": "workspace:*",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^24.13.3",

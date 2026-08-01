@@ -57,7 +57,7 @@ export function App() {
             onFolder={(files: DroppedFile[]) => upload.startFolder(files, redeployTarget?.siteId)}
             onZip={(file: File) => upload.startZipFile(file, redeployTarget?.siteId)}
             onError={(message) => {
-              // Surface drop-zone errors through the same phase display.
+              // Drop-zone errors are one-shot: reset the flow and alert.
               upload.reset()
               alert(message)
             }}

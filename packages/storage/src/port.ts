@@ -43,7 +43,6 @@ export interface ResumableSessionOptions {
 
 export interface StoragePort {
   getInfo(name: string): Promise<ObjectInfo | null>
-  read(name: string): Promise<Uint8Array | null>
   readStream(name: string): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null>
   save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void>
   /** List all objects under a prefix (implementations paginate internally). */

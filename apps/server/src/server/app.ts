@@ -5,7 +5,6 @@ import type { JWTVerifyGetKey } from 'jose'
 import type { AppContext, AppEnv } from './context.js'
 import type { Env } from './env.js'
 import { ApiError } from './lib/errors.js'
-import { ExtractError } from './lib/extract.js'
 import { MetaCache } from './lib/meta-cache.js'
 import { Semaphore } from './lib/semaphore.js'
 import { iapAuth } from './middleware/iap.js'
@@ -76,6 +75,9 @@ export function createApp(options: CreateAppOptions) {
     // Cloud Run startup/liveness probe. Registered before clickjackingHeaders,
     // originRouting and iapAuth so it answers on both origins without auth.
     .get('/healthz', (c) => c.json({ ok: true }))
+    // Nothing here is ever meant to be indexed. Registered alongside /healthz so
+    // both origins answer it even if a crawler ever reaches us past IAP.
+    .get('/robots.txt', (c) => c.text('User-agent: *\nDisallow: /\n'))
     .use('*', clickjackingHeaders())
     .use('*', originRouting(ctx.env))
     .use('*', iapAuth({ env: ctx.env, jwks: ctx.jwks }))
@@ -87,9 +89,6 @@ export function createApp(options: CreateAppOptions) {
         if (err.retryAfterSeconds !== undefined) {
           c.header('Retry-After', String(err.retryAfterSeconds))
         }
-        return c.json({ error: err.code }, err.status)
-      }
-      if (err instanceof ExtractError) {
         return c.json({ error: err.code }, err.status)
       }
       if (err instanceof PreconditionFailedError) {

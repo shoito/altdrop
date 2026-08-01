@@ -1,6 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import type { ReadableStream as WebReadableStream } from 'node:stream/web'
 import { MAX_ZIP_BYTES } from '@altdrop/shared/limits'
 import {
   decodeSiteMeta,
@@ -24,6 +28,7 @@ import { Hono } from 'hono'
 import type { AppContext, AppEnv } from '../context.js'
 import { isAdmin } from '../env.js'
 import { audit } from '../lib/audit.js'
+import { setBounded } from '../lib/bounded-map.js'
 import { ApiError } from '../lib/errors.js'
 import { computeExtendedExpiry, initialExpiresAt } from '../lib/expiry.js'
 import { extractZipToStorage } from '../lib/extract.js'
@@ -34,6 +39,8 @@ import { csrfGuard } from '../middleware/csrf.js'
 // Management API (/api/*). Composed with method chaining for Hono RPC typing.
 
 const SITE_ID_RETRY = 5
+/** Cap on pending emulate-mode upload sessions (abandoned uploads never delete). */
+const MAX_UPLOAD_SESSIONS = 1000
 
 function canModify(ctx: AppContext, meta: SiteMeta, email: string): boolean {
   return meta.owner.toLowerCase() === email.toLowerCase() || isAdmin(ctx.env, email)
@@ -59,7 +66,7 @@ async function startUploadSession(
     contentType: 'application/zip',
   })
   if (ctx.env.AUTH_MODE === 'emulate') {
-    ctx.uploadSessions.set(siteId, sessionUri)
+    setBounded(ctx.uploadSessions, siteId, sessionUri, MAX_UPLOAD_SESSIONS)
     return `/gcs-upload/${siteId}`
   }
   return sessionUri
@@ -79,12 +86,19 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
   if (staging.size > MAX_ZIP_BYTES) throw new ApiError(413, 'zip_too_large')
 
   if (!ctx.extractSemaphore.tryAcquire()) throw new ApiError(503, 'busy', 10)
-  const tmpDir = await mkdtemp(join(tmpdir(), 'altdrop-'))
+  // Everything below the acquire lives in the try so the finally always
+  // releases — mkdtemp on the memory-backed /tmp can fail with ENOSPC.
+  let tmpDir: string | undefined
   try {
-    const zipData = await ctx.storage.read(stagingName)
-    if (!zipData) throw new ApiError(409, 'zip_not_uploaded')
+    tmpDir = await mkdtemp(join(tmpdir(), 'altdrop-'))
+    // Stream the staged zip to /tmp instead of buffering up to 100 MiB (§4.3).
+    const staged = await ctx.storage.readStream(stagingName)
+    if (!staged) throw new ApiError(409, 'zip_not_uploaded')
     const zipPath = join(tmpDir, `${siteId}.zip`)
-    await writeFile(zipPath, zipData)
+    // Cast: the global ReadableStream type and node:stream/web's differ only in
+    // their (unused here) async-iteration members.
+    const source = Readable.fromWeb(staged.stream as WebReadableStream<Uint8Array>)
+    await pipeline(source, createWriteStream(zipPath))
 
     const isRedeploy = meta.state === 'active'
     const sitePrefix = siteObjectPrefix(siteId)
@@ -120,7 +134,7 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
     return toSummary(updated, ctx.env.SITES_ORIGIN)
   } finally {
     ctx.extractSemaphore.release()
-    await rm(tmpDir, { recursive: true, force: true })
+    if (tmpDir) await rm(tmpDir, { recursive: true, force: true })
   }
 }
 

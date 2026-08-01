@@ -1,6 +1,6 @@
 import { isExpired, isSiteId, type SiteMeta, siteObjectPrefix } from '@altdrop/shared/meta-keys'
 import type { ObjectInfo } from '@altdrop/storage/port'
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import type { AppContext, AppEnv } from '../context.js'
 import { readMeta } from '../lib/meta.js'
 import { lastSegmentHasDot, resolveSitePath } from '../lib/serve-path.js'
@@ -34,8 +34,15 @@ function expiredHtml(title: string): string {
   return `<!doctype html><meta charset="utf-8"><title>410 Gone</title><p>このサイトは期限切れです(タイトル: ${escaped})</p>`
 }
 
+/** Hosted sites must never end up in a search index. */
+const noIndex = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  await next()
+  c.res.headers.set('X-Robots-Tag', 'noindex, nofollow')
+}
+
 export function createServeRoutes(ctx: AppContext) {
   return new Hono<AppEnv>()
+    .use('*', noIndex())
     .get('/:siteId', (c) => {
       const siteId = c.req.param('siteId')
       if (!isSiteId(siteId)) return c.text('Not Found', 404)

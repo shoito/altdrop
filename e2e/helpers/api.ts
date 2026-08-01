@@ -2,14 +2,9 @@ import { Buffer } from 'node:buffer'
 import type { SiteSummary } from '@altdrop/shared/schemas'
 import { type APIRequestContext, expect, type PlaywrightWorkerArgs } from '@playwright/test'
 import { asUser } from './auth.js'
+import { BASE_URL, BUCKET, GCS_URL } from './env.js'
 
 type PlaywrightFixture = PlaywrightWorkerArgs['playwright']
-
-export const BASE_URL = 'http://localhost:8787'
-/** Site-serving origin (§8); SiteSummary.url points here. */
-export const SITES_URL = 'http://localhost:8788'
-export const GCS_URL = 'http://localhost:4443'
-export const BUCKET = 'altdrop-e2e-sites'
 
 /** API context acting as the given user (for bob / admin). */
 export function apiAs(playwright: PlaywrightFixture, email: string): Promise<APIRequestContext> {

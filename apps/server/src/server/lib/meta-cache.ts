@@ -1,7 +1,12 @@
 import type { SiteMeta } from '@altdrop/shared/meta-keys'
+import { setBounded } from './bounded-map.js'
 
 // Map-based TTL cache for serving metadata (§3.6). `null` caches "absent";
-// `undefined` from get() means a cache miss.
+// `undefined` from get() means a cache miss. Entries are also capped: the
+// serving origin handles every site, so TTL alone would let the map grow
+// monotonically between evictions.
+
+const MAX_ENTRIES = 1000
 
 export class MetaCache {
   private readonly entries = new Map<string, { value: SiteMeta | null; expiresAt: number }>()
@@ -22,7 +27,7 @@ export class MetaCache {
   }
 
   set(siteId: string, value: SiteMeta | null): void {
-    this.entries.set(siteId, { value, expiresAt: this.clock() + this.ttlMs })
+    setBounded(this.entries, siteId, { value, expiresAt: this.clock() + this.ttlMs }, MAX_ENTRIES)
   }
 
   invalidate(siteId: string): void {

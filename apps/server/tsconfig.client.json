@@ -8,5 +8,10 @@
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["vite/client", "node"]
   },
-  "include": ["src/client/**/*.ts", "src/client/**/*.tsx"]
+  "include": [
+    "src/client/**/*.ts",
+    "src/client/**/*.tsx",
+    "src/shared/**/*.ts",
+    "test/client/**/*.ts"
+  ]
 }

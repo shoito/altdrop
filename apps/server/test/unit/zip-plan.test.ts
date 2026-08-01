@@ -9,7 +9,7 @@ import {
   planZipEntries,
   type RawZipEntry,
   validateEntryPath,
-} from '../../src/server/lib/zip-plan.js'
+} from '../../src/shared/zip-plan.js'
 
 function entry(path: string, overrides: Partial<RawZipEntry> = {}): RawZipEntry {
   return {

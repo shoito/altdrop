@@ -1,5 +1,5 @@
 import { unzip, type Zippable, zip } from 'fflate'
-import { planZipEntries, type RawZipEntry, type ZipPlanError } from '../../server/lib/zip-plan'
+import { planZipEntries, type RawZipEntry, type ZipPlanError } from '../../shared/zip-plan.js'
 
 // Browser-side zip helpers: folder traversal (webkitGetAsEntry), store-mode
 // zipping via fflate, and the pre-upload index.html check that mirrors the

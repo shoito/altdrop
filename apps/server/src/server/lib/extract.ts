@@ -4,20 +4,11 @@ import type { StoragePort } from '@altdrop/storage/port'
 import { lookup } from 'mrmime'
 import pLimit from 'p-limit'
 import yauzl from 'yauzl'
-import { planZipEntries, type RawZipEntry, type ZipPlanError } from './zip-plan.js'
+import { planZipEntries, type RawZipEntry } from '../../shared/zip-plan.js'
+import { ApiError } from './errors.js'
 
 // Zip extraction pipeline (§4.3). yauzl reads the central directory with
 // random access; the whole plan is validated BEFORE any GCS upload starts.
-
-export class ExtractError extends Error {
-  constructor(
-    readonly status: 400 | 413,
-    readonly code: string,
-  ) {
-    super(code)
-    this.name = 'ExtractError'
-  }
-}
 
 export interface ExtractResult {
   fileCount: number
@@ -70,7 +61,7 @@ function inflateEntry(zipfile: yauzl.ZipFile, entry: yauzl.Entry): Promise<Uint8
         bytes += chunk.length
         if (bytes > entry.uncompressedSize) {
           stream.destroy()
-          reject(new ExtractError(400, 'size_mismatch'))
+          reject(new ApiError(400, 'size_mismatch'))
           return
         }
         chunks.push(chunk)
@@ -88,13 +79,9 @@ export interface ExtractOptions {
   concurrency?: number
 }
 
-function planErrorCode(error: ZipPlanError): string {
-  return error.code
-}
-
 /**
  * Validate the archive and upload all planned files to sites/{siteId}/.
- * Throws ExtractError(400, ...) on any validation failure — before any upload
+ * Throws ApiError(400, ...) on any validation failure — before any upload
  * for plan-level violations (zip slip, limits, missing index.html).
  */
 export async function extractZipToStorage(opts: ExtractOptions): Promise<ExtractResult> {
@@ -103,13 +90,13 @@ export async function extractZipToStorage(opts: ExtractOptions): Promise<Extract
   try {
     zipfile = await openZip(opts.zipPath)
   } catch {
-    throw new ExtractError(400, 'zip_invalid')
+    throw new ApiError(400, 'zip_invalid')
   }
   try {
     try {
       entries = await readAllEntries(zipfile)
     } catch {
-      throw new ExtractError(400, 'zip_invalid')
+      throw new ApiError(400, 'zip_invalid')
     }
 
     const raw: RawZipEntry[] = entries.map((entry, index) => ({
@@ -120,7 +107,7 @@ export async function extractZipToStorage(opts: ExtractOptions): Promise<Extract
       index,
     }))
     const result = planZipEntries(raw)
-    if (!result.ok) throw new ExtractError(400, planErrorCode(result.error))
+    if (!result.ok) throw new ApiError(400, result.error.code)
     const plan = result.plan
 
     const limit = pLimit(opts.concurrency ?? 8)
@@ -132,17 +119,17 @@ export async function extractZipToStorage(opts: ExtractOptions): Promise<Extract
       plan.files.map((file) =>
         limit(async () => {
           const entry = entries[file.index]
-          if (!entry) throw new ExtractError(400, 'zip_invalid')
+          if (!entry) throw new ApiError(400, 'zip_invalid')
           let data: Uint8Array
           try {
             data = await inflateEntry(zipfile, entry)
           } catch (err) {
-            if (err instanceof ExtractError) throw err
-            throw new ExtractError(400, 'zip_invalid')
+            if (err instanceof ApiError) throw err
+            throw new ApiError(400, 'zip_invalid')
           }
           totalBytes += data.length
           if (totalBytes > MAX_UNCOMPRESSED_BYTES) {
-            throw new ExtractError(400, 'total_too_large')
+            throw new ApiError(400, 'total_too_large')
           }
           const objectName = `${prefix}${file.targetPath}`
           await opts.storage.save(objectName, data, {

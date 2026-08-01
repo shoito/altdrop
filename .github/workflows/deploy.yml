@@ -42,8 +42,10 @@ jobs:
           file: apps/server/Dockerfile
           push: true
           tags: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/altdrop/server:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Distinct scopes: server and batch would otherwise overwrite each
+          # other in the default `buildkit` scope, making the cache useless.
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
 
       - name: Build and push batch image
         uses: docker/build-push-action@v6
@@ -52,8 +54,8 @@ jobs:
           file: apps/batch/Dockerfile
           push: true
           tags: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/altdrop/batch:${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=batch
+          cache-to: type=gha,mode=max,scope=batch
 
       # Image swap only — env vars and resource settings are managed by
       # Terraform (ignore_changes[image]). Waits for the new revision to

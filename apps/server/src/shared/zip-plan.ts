@@ -64,18 +64,14 @@ export type ZipPlanError =
 export interface PlannedFile {
   /** Archive entry index (last-wins after dedupe). */
   index: number
-  /** Path inside the archive (normalized). */
-  sourcePath: string
   /** Path under sites/{siteId}/ after single-top-dir strip. */
   targetPath: string
-  declaredBytes: number
 }
 
 export interface ZipPlan {
   files: PlannedFile[]
   /** Stripped single top-level directory, or null when nothing was stripped. */
   strippedPrefix: string | null
-  totalDeclaredBytes: number
 }
 
 export type PlanResult = { ok: true; plan: ZipPlan } | { ok: false; error: ZipPlanError }
@@ -100,7 +96,7 @@ function detectSingleTopDir(paths: string[]): string | null {
  */
 export function planZipEntries(entries: RawZipEntry[]): PlanResult {
   // Last-wins dedupe map keyed by lower-cased path.
-  const seen = new Map<string, { path: string; index: number; declaredBytes: number }>()
+  const seen = new Map<string, { path: string; index: number }>()
   let fileCount = 0
   let totalDeclaredBytes = 0
 
@@ -123,11 +119,7 @@ export function planZipEntries(entries: RawZipEntry[]): PlanResult {
     if (totalDeclaredBytes > MAX_UNCOMPRESSED_BYTES) {
       return { ok: false, error: { code: 'total_too_large' } }
     }
-    seen.set(validated.path.toLowerCase(), {
-      path: validated.path,
-      index: entry.index,
-      declaredBytes: entry.uncompressedSize,
-    })
+    seen.set(validated.path.toLowerCase(), { path: validated.path, index: entry.index })
   }
 
   if (seen.size === 0) return { ok: false, error: { code: 'empty_zip' } }
@@ -136,14 +128,12 @@ export function planZipEntries(entries: RawZipEntry[]): PlanResult {
   const strippedPrefix = detectSingleTopDir(deduped.map((f) => f.path))
   const files: PlannedFile[] = deduped.map((f) => ({
     index: f.index,
-    sourcePath: f.path,
     targetPath: strippedPrefix ? f.path.slice(strippedPrefix.length + 1) : f.path,
-    declaredBytes: f.declaredBytes,
   }))
 
   if (!files.some((f) => f.targetPath === 'index.html')) {
     return { ok: false, error: { code: 'missing_index_html' } }
   }
 
-  return { ok: true, plan: { files, strippedPrefix, totalDeclaredBytes } }
+  return { ok: true, plan: { files, strippedPrefix } }
 }

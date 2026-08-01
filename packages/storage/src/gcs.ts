@@ -74,16 +74,6 @@ export class GcsStorage implements StoragePort {
     }
   }
 
-  async read(name: string): Promise<Uint8Array | null> {
-    try {
-      const [buf] = await this.bucket.file(name).download()
-      return buf
-    } catch (err) {
-      if (statusOf(err) === 404) return null
-      throw err
-    }
-  }
-
   async readStream(
     name: string,
   ): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null> {

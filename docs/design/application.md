@@ -80,7 +80,7 @@ packages:
 ```
 apps/server/
 ├── package.json          # name: @altdrop/server
-├── vite.config.ts        # build.outDir: dist/public, server.proxy: /api,/s,/gcs-upload → :8787
+├── vite.config.ts        # build.outDir: dist/public, proxy は reserved-paths.ts から生成
 ├── index.html            # SPA エントリ
 ├── src/
 │   ├── server/
@@ -100,8 +100,11 @@ apps/server/
 │   │       ├── meta.ts        # meta/{siteId} の読み書き・precondition
 │   │       ├── extract.ts     # zip 展開パイプライン
 │   │       ├── site-id.ts     # siteId 生成
-│   │       ├── meta-cache.ts  # 配信用メタ LRU キャッシュ(TTL 60s)+ invalidate
+│   │       └── bounded-map.ts # 挿入順で最古を捨てる件数上限ヘルパー
+│   │       ├── meta-cache.ts  # 配信用メタキャッシュ(TTL 60s / 上限 1000)+ invalidate
 │   │       └── audit.ts       # 監査ログ(構造化 JSON)
+│   ├── shared/               # server / client の双方が使う純粋ロジック
+│   │   └── zip-plan.ts       # zip エントリ検証・単一トップ dir strip・index.html 必須判定
 │   └── client/
 │       ├── main.tsx / App.tsx
 │       ├── components/        # drop-zone / upload-flow / site-table / confirm-dialog
@@ -122,6 +125,7 @@ apps/server/
 | ルート | 認証 | 用途 |
 |---|---|---|
 | `GET /healthz` | なし(originRouting / iapAuth より前に登録) | **Cloud Run startup/liveness probe 専用**。両オリジンで応答する。外部からの死活確認には使わない |
+| `GET /robots.txt` | なし(同上) | `User-agent: *` / `Disallow: /`。IAP 配下では到達しないが、run.app URL や将来の構成変更に対する多層防御。両オリジンで応答 |
 | `GET /api/healthz` | IAP | アプリレベルの死活確認(GET のため CSRF ガード非該当) |
 | `GET /api/me` | IAP | IAP 検証済み email と管理者判定 `{ email, isAdmin }`(SPA の全サイトタブ表示に使う) |
 | `POST /api/sites` | IAP + CSRF | サイト作成 + resumable セッション開始。**`zipBytes > MAX_ZIP_BYTES` は 413** |
@@ -224,7 +228,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 ### 3.6 サイト配信 `/s/:siteId/*`(routes/serve.ts)
 
 1. **siteId 検証**: `^[a-z0-9]{20}$` に不一致なら 404
-2. **メタ確認**: `meta-cache`(LRU、TTL 60 秒)経由で `meta/{siteId}` を取得
+2. **メタ確認**: `meta-cache`(TTL 60 秒 + 件数上限 1000。挿入順で最古を破棄)経由で `meta/{siteId}` を取得
    - 不在 or `state !== 'active'` → 404
    - `expires-at < now` → **410 Gone**(簡易 HTML。バッチ削除前でも配信停止)
    - **DELETE API 成功時に同一プロセスのキャッシュを invalidate**。本番マルチインスタンスでは「削除後最大 60 秒配信が残存しうる」を仕様とする(E2E・ローカルは単一インスタンスのため即 404 が決定的)
@@ -245,6 +249,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 | `ETag` | GCS の値(`If-None-Match` 一致で 304) |
 | `Cache-Control` | `.html`: `private, no-cache` / それ以外: `private, max-age=300`(IAP 保護コンテンツのため **private 必須**) |
 | `X-Content-Type-Options` | `nosniff` |
+| `X-Robots-Tag` | `noindex, nofollow`(200 / 304 / 404 / 410 すべてに付与) |
 | (CSP) | **付けない** — 隔離は配信オリジン分離で担保(§8) |
 
 ### 3.7 Hono RPC の型共有
@@ -425,7 +430,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 ## 7. batch 設計(apps/batch、Cloud Run Jobs 日次)
 
-単一エントリの TS スクリプト(`node dist/index.js`)。Cloud Scheduler(JST 04:00)→ Cloud Run Jobs。**Job timeout 1800s**(将来のサイト数増加を見込む)。
+単一エントリの TS スクリプト(`node dist/index.js`)。Cloud Scheduler(JST 04:00)→ Cloud Run Jobs。**Job timeout 1800s**(将来のサイト数増加を見込む)。env は server と同じく `src/env.ts` の zod スキーマで一括検証する(§9.3)。
 
 ```
 1. 期限切れ削除
@@ -542,7 +547,7 @@ pnpm dev                      # Vite dev server(:5173、/api・/s・/gcs-upload 
 | 変数 | server | batch | 説明 |
 |---|---|---|---|
 | `PORT` | ✓(**8787** に統一) | – | Cloud Run 注入値 / ローカル固定 |
-| `NODE_ENV` | ✓ | ✓ | `production` で emulate は起動エラー |
+| `NODE_ENV` | ✓ | – | `production` で emulate は起動エラー。batch は読まない(Dockerfile が設定するだけ) |
 | `GCS_BUCKET` | ✓ | ✓ | `altdrop-{env}-sites` |
 | `STORAGE_EMULATOR_HOST` | ローカル / E2E のみ | ローカルのみ | fake-gcs-server の URL |
 | `IAP_AUDIENCE` | 本番必須 | – | Terraform が組み立てて注入 |
@@ -583,7 +588,7 @@ USER node
 COPY --from=builder --chown=node:node /out .
 ENV NODE_ENV=production
 EXPOSE 8787
-CMD ["node", "dist/index.js"]   # dist/public(SPA)を serveStatic で配信
+CMD ["node", "dist/server/index.js"]   # dist/public(SPA)を serveStatic で配信
 ```
 
 `turbo prune --docker` により lockfile がサブセット化され、CI のレイヤキャッシュ(`cache-from: type=gha`)と噛み合う([cicd.md](./cicd.md) §2)。
@@ -592,7 +597,7 @@ CMD ["node", "dist/index.js"]   # dist/public(SPA)を serveStatic で配信
 
 ## 11. テスト方針(Vitest 単体 + 統合)
 
-方針: GCS 操作を **`StoragePort`** インターフェース(get/save/list/delete/setMetadata/createResumableSession)に閉じ込め、unit はインメモリ実装、integration のみ fake-gcs-server。
+方針: GCS 操作を **`StoragePort`** インターフェース(getInfo/readStream/save/list/listPrefixes/delete/deletePrefix/setMetadata/createResumableSession。`packages/storage`)に閉じ込め、unit はインメモリ実装、integration のみ fake-gcs-server。
 
 | レイヤ | 対象 | 手法 |
 |---|---|---|

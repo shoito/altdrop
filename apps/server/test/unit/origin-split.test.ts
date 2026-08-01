@@ -46,6 +46,27 @@ describe('origin split by Host header', () => {
     }
   })
 
+  it('blocks all crawlers via /robots.txt on both origins', async () => {
+    const { app } = makeApp()
+    for (const headers of [dashboardHeaders, sitesHeaders]) {
+      const res = await app.request('/robots.txt', { headers })
+      expect(res.status).toBe(200)
+      expect(await res.text()).toBe('User-agent: *\nDisallow: /\n')
+    }
+  })
+
+  it('marks served content noindex', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('robots') }, { 'index.html': 'ok' })
+    const res = await app.request(`/s/${meta.siteId}/`, { headers: sitesHeaders })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+    // Misses too, so a 404 page is never indexed either.
+    const missing = await app.request(`/s/${meta.siteId}/nope.html`, { headers: sitesHeaders })
+    expect(missing.status).toBe(404)
+    expect(missing.headers.get('x-robots-tag')).toBe('noindex, nofollow')
+  })
+
   it('never attaches a CSP to served content, but keeps it on the dashboard', async () => {
     const { app, storage } = makeApp()
     const meta = await seedSite(

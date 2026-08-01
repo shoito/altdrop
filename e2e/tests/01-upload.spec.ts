@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { SITES_URL } from '../helpers/api.js'
+import { SITES_URL } from '../helpers/env.js'
 import { makeSiteZip, uniqueMarker } from '../helpers/fixtures.js'
 import { pickZip, siteRow, waitForPublished } from '../helpers/ui.js'
 

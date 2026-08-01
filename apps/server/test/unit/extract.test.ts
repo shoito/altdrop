@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MemoryStorage } from '@altdrop/storage/memory'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ExtractError, extractZipToStorage } from '../../src/server/lib/extract.js'
+import { ApiError } from '../../src/server/lib/errors.js'
+import { extractZipToStorage } from '../../src/server/lib/extract.js'
 import { makeZipBuffer } from '../helpers/app.js'
 
 // Pipeline tests with real zip bytes (built via fflate) going through yauzl.
@@ -76,7 +77,7 @@ describe('extractZipToStorage', () => {
       makeZipBuffer({ 'index.html': 'x', '../evil.txt': 'pwned' }),
     )
     await expect(extractZipToStorage({ zipPath, storage, siteId: SITE_ID })).rejects.toBeInstanceOf(
-      ExtractError,
+      ApiError,
     )
     expect(storage.objects.size).toBe(0)
   })

@@ -3,6 +3,7 @@
 
 import { GcsStorage } from '@altdrop/storage/gcs'
 import { cleanup, type Logger } from './cleanup.js'
+import { parseEnv } from './env.js'
 
 const logger: Logger = {
   info(message, fields = {}) {
@@ -14,12 +15,8 @@ const logger: Logger = {
 }
 
 async function main(): Promise<number> {
-  const bucketName = process.env.GCS_BUCKET
-  if (!bucketName) {
-    logger.error('GCS_BUCKET environment variable is required')
-    return 1
-  }
-  const storage = GcsStorage.create(bucketName, process.env.STORAGE_EMULATOR_HOST)
+  const env = parseEnv(process.env)
+  const storage = GcsStorage.create(env.GCS_BUCKET, env.STORAGE_EMULATOR_HOST)
   const stats = await cleanup(storage, new Date(), logger)
   logger.info('cleanup finished', { ...stats })
   return stats.failures > 0 ? 1 : 0

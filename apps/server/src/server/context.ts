@@ -16,7 +16,10 @@ export interface AppContext {
   env: Env
   storage: StoragePort
   metaCache: MetaCache
-  /** siteId -> real resumable session URI (emulate-mode upload proxy). */
+  /**
+   * siteId -> real resumable session URI (emulate-mode upload proxy).
+   * Bounded on insert; abandoned uploads would otherwise never be removed.
+   */
   uploadSessions: Map<string, string>
   /** Limits concurrent zip extractions (503 when exhausted). */
   extractSemaphore: Semaphore

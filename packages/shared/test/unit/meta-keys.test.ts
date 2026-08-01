@@ -9,7 +9,7 @@ import {
   type SiteMeta,
   siteObjectPrefix,
   stagingObjectName,
-} from './meta-keys.js'
+} from '../../src/meta-keys.js'
 
 const baseMeta: SiteMeta = {
   siteId: 'abc123def456ghi789j0',

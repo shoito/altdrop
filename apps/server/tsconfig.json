@@ -6,7 +6,10 @@
   },
   "include": [
     "src/server/**/*.ts",
-    "test/**/*.ts",
+    "src/shared/**/*.ts",
+    "test/unit/**/*.ts",
+    "test/integration/**/*.ts",
+    "test/helpers/**/*.ts",
     "vitest.config.ts",
     "vitest.integration.config.ts"
   ]

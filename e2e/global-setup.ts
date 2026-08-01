@@ -1,8 +1,7 @@
 // Global setup: ensure the fake-gcs bucket exists and starts empty so runs
 // are independent of leftovers from previous executions.
 
-const GCS = 'http://localhost:4443'
-const BUCKET = 'altdrop-e2e-sites'
+import { BUCKET, GCS_URL as GCS } from './helpers/env.js'
 
 async function createBucket(): Promise<void> {
   const res = await fetch(`${GCS}/storage/v1/b?project=e2e`, {

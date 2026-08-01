@@ -66,6 +66,7 @@ export class MemoryStorage implements StoragePort {
     return obj ? this.info(name, obj) : null
   }
 
+  /** Test helper: read an object's bytes (not part of StoragePort). */
   async read(name: string): Promise<Uint8Array | null> {
     const obj = this.objects.get(name)
     return obj ? obj.data.slice() : null

@@ -34,3 +34,9 @@
 
 - `terraform apply` / gcloud の変更系コマンドをローカルから実行しない(CI 経由のみ)
 - production ブランチへの直接 push 禁止(昇格は `/release` の PR 方式)
+
+## 設計ドキュメント
+
+- 設計を変える変更をしたら `docs/design/`(overview / application / infrastructure / cicd)の該当ファイルも同じコミットで更新する
+- 判断の根拠(なぜその選択をしたか)を残す。決定事項は `docs/design/overview.md` §3 の表に追記する
+- **UI を作る / 変えるときは必ず [DESIGN.md](./DESIGN.md) に従う**(ビジュアルアイデンティティの単一の真実。google-labs-code/design.md 形式)

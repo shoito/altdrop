@@ -24,4 +24,4 @@ USER node
 COPY --from=builder --chown=node:node /out .
 ENV NODE_ENV=production
 EXPOSE 8787
-CMD ["node", "dist/index.js"]
+CMD ["node", "dist/server/index.js"]

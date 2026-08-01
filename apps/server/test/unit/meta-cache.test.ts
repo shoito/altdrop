@@ -25,6 +25,16 @@ describe('MetaCache', () => {
     expect(cache.get('a')).toBeUndefined()
   })
 
+  it('evicts the oldest entry once the size cap is exceeded', () => {
+    const cache = new MetaCache(60_000, () => 0)
+    for (let i = 0; i < 1000; i += 1) cache.set(`s${i}`, meta)
+    expect(cache.get('s0')).toBe(meta)
+    cache.set('overflow', meta)
+    expect(cache.get('s0')).toBeUndefined()
+    expect(cache.get('s1')).toBe(meta)
+    expect(cache.get('overflow')).toBe(meta)
+  })
+
   it('invalidate removes an entry immediately', () => {
     const cache = new MetaCache(60_000, () => 0)
     cache.set('a', meta)

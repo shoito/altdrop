@@ -20,7 +20,9 @@ e2e/.auth/
 *.tfstate
 *.tfstate.*
 crash.log
-.terraform.lock.hcl
+# .terraform.lock.hcl is committed on purpose: CI runs `terraform init` on
+# every PR plan and every push apply, and the lock is what pins the provider
+# versions across both (infrastructure.md §2).
 
 # os
 .DS_Store
