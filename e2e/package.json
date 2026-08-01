@@ -1,0 +1,16 @@
+{
+  "name": "@altdrop/e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@altdrop/shared": "workspace:*",
+    "@playwright/test": "^1.47.0",
+    "@types/node": "^24.0.0",
+    "fflate": "^0.8.2",
+    "typescript": "^5.9.2"
+  }
+}
