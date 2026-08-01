@@ -34,6 +34,7 @@ function iapApp() {
   const env = parseEnv({
     GCS_BUCKET: 'altdrop-test-sites',
     PUBLIC_ORIGIN: 'http://localhost:8787',
+    SITES_ORIGIN: 'http://localhost:8788',
     AUTH_MODE: 'iap',
     IAP_AUDIENCE: AUDIENCE,
   })

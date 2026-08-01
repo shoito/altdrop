@@ -28,14 +28,35 @@ export interface CreateAppOptions {
   metaCacheTtlMs?: number
 }
 
+const isSitePath = (path: string): boolean => path === '/s' || path.startsWith('/s/')
+
 /** Dashboard/API responses refuse framing; /s/* and /gcs-upload/* are exempt. */
 const clickjackingHeaders = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   await next()
   const path = c.req.path
-  if (path === '/s' || path.startsWith('/s/') || path.startsWith('/gcs-upload')) return
+  if (isSitePath(path) || path.startsWith('/gcs-upload')) return
   c.res.headers.set('X-Frame-Options', 'DENY')
   c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'")
 }
+
+/**
+ * Origin split by Host header (§8). The site-serving origin exposes /s/* only;
+ * the dashboard origin sends /s/* on to the serving origin with a 308.
+ */
+const originRouting =
+  (env: Env): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    const sitePath = isSitePath(c.req.path)
+    if (c.req.header('host') === env.sitesHost) {
+      if (!sitePath) return c.json({ error: 'not_found' }, 404)
+      return next()
+    }
+    if (sitePath) {
+      const url = new URL(c.req.url)
+      return c.redirect(`${env.SITES_ORIGIN}${url.pathname}${url.search}`, 308)
+    }
+    return next()
+  }
 
 export function createApp(options: CreateAppOptions) {
   const ctx: AppContext = {
@@ -52,6 +73,7 @@ export function createApp(options: CreateAppOptions) {
     // Cloud Run startup/liveness probe only — registered before iapAuth.
     .get('/healthz', (c) => c.json({ ok: true }))
     .use('*', clickjackingHeaders())
+    .use('*', originRouting(ctx.env))
     .use('*', iapAuth({ env: ctx.env, jwks: ctx.jwks }))
     .route('/s', createServeRoutes(ctx))
     .route('/gcs-upload', createGcsUploadProxy(ctx))

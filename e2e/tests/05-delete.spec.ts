@@ -21,6 +21,6 @@ test('deleting a site removes it and its URL 404s immediately', async ({ page, r
 
   await expect(siteRow(page, marker)).toHaveCount(0)
 
-  const served = await request.get(`/s/${site.siteId}/`)
+  const served = await request.get(site.url)
   expect(served.status()).toBe(404)
 })

@@ -7,7 +7,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../../src/server/app.js'
 import { GcsStorage } from '../../src/server/lib/gcs-storage.js'
 import { PreconditionFailedError } from '../../src/server/lib/storage.js'
-import { asUser, emulateEnv, jsonHeaders, makeZipBuffer, OWNER } from '../helpers/app.js'
+import {
+  asUser,
+  emulateEnv,
+  jsonHeaders,
+  makeZipBuffer,
+  OWNER,
+  SITES_ORIGIN,
+  sitesHostHeader,
+} from '../helpers/app.js'
 
 // End-to-end against a real fake-gcs-server (testcontainers). Skipped when
 // Docker is unavailable so `pnpm test:integration` stays green on CI agents
@@ -157,11 +165,15 @@ describe.skipIf(!hasDocker)('fake-gcs-server integration', () => {
     expect(site.state).toBe('active')
     expect(site.fileCount).toBe(2)
 
-    // Serve through the app (single top dir was stripped).
-    const served = await app.request(`/s/${siteId}/`, { headers: asUser(OWNER, false) })
+    expect(site.url).toBe(`${SITES_ORIGIN}/s/${siteId}/`)
+
+    // Serve through the app on the site-serving origin (single top dir stripped).
+    const served = await app.request(`/s/${siteId}/`, {
+      headers: { ...asUser(OWNER, false), ...sitesHostHeader() },
+    })
     expect(served.status).toBe(200)
     expect(await served.text()).toBe('<h1>integration</h1>')
-    expect(served.headers.get('content-security-policy')).toContain('sandbox')
+    expect(served.headers.get('content-security-policy')).toBeNull()
 
     const listed = await app.request('/api/sites?scope=mine', { headers: asUser(OWNER, false) })
     const { sites } = (await listed.json()) as { sites: SiteSummary[] }

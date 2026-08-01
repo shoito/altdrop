@@ -4,6 +4,7 @@ import { isAdmin, parseEnv } from '../../src/server/env.js'
 const base = {
   GCS_BUCKET: 'altdrop-test-sites',
   PUBLIC_ORIGIN: 'http://localhost:8787',
+  SITES_ORIGIN: 'http://localhost:8788',
 }
 
 describe('parseEnv', () => {
@@ -37,6 +38,27 @@ describe('parseEnv', () => {
   })
 
   it('rejects a missing bucket', () => {
-    expect(() => parseEnv({ PUBLIC_ORIGIN: 'x', AUTH_MODE: 'emulate' })).toThrow()
+    expect(() =>
+      parseEnv({ PUBLIC_ORIGIN: 'x', SITES_ORIGIN: 'http://x', AUTH_MODE: 'emulate' }),
+    ).toThrow()
+  })
+
+  it('derives the site-serving host and normalizes SITES_ORIGIN', () => {
+    const env = parseEnv({
+      ...base,
+      AUTH_MODE: 'emulate',
+      SITES_ORIGIN: 'https://altdrop-sites.example.com/',
+      SITES_PORT: '8788',
+    })
+    expect(env.SITES_ORIGIN).toBe('https://altdrop-sites.example.com')
+    expect(env.sitesHost).toBe('altdrop-sites.example.com')
+    expect(env.SITES_PORT).toBe(8788)
+  })
+
+  it('rejects a missing or non-absolute SITES_ORIGIN', () => {
+    expect(() => parseEnv({ ...base, AUTH_MODE: 'emulate', SITES_ORIGIN: undefined })).toThrow()
+    expect(() =>
+      parseEnv({ ...base, AUTH_MODE: 'emulate', SITES_ORIGIN: 'altdrop-sites.example.com' }),
+    ).toThrow(/SITES_ORIGIN/)
   })
 })

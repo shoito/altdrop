@@ -29,6 +29,8 @@ export type ListQuery = z.infer<typeof listQuerySchema>
 /** Shape returned by the sites API and rendered by the SPA. */
 export interface SiteSummary {
   siteId: string
+  /** Absolute URL on the site-serving origin: `${SITES_ORIGIN}/s/{siteId}/`. */
+  url: string
   title: string
   owner: string
   createdAt: string

@@ -2,7 +2,8 @@ import { defineConfig } from '@playwright/test'
 import { ALICE, asUser } from './helpers/auth.js'
 
 // E2E config (docs/design/cicd.md §3.2). Targets the built server on :8787
-// with fake-gcs-server on :4443 (compose.e2e.yaml).
+// (dashboard) and :8788 (site serving, §8) with fake-gcs-server on :4443
+// (compose.e2e.yaml).
 
 export default defineConfig({
   testDir: './tests',
@@ -28,6 +29,8 @@ export default defineConfig({
       DEV_USER_EMAIL: 'alice@example.com',
       ADMIN_EMAILS: 'admin@example.com',
       PUBLIC_ORIGIN: 'http://localhost:8787',
+      SITES_ORIGIN: 'http://localhost:8788',
+      SITES_PORT: '8788',
     },
   },
 })

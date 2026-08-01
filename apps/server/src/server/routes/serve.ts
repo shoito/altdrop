@@ -5,10 +5,8 @@ import { readMeta } from '../lib/meta.js'
 import { lastSegmentHasDot, resolveSitePath } from '../lib/serve-path.js'
 import type { ObjectInfo } from '../lib/storage.js'
 
-// Site serving (§3.6). Served responses are locked down with CSP sandbox
-// (no allow-same-origin) so uploaded content runs with an opaque origin.
-
-const SANDBOX_CSP = 'sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads'
+// Site serving (§3.6). Isolation comes from the dedicated serving origin
+// (§8), so no CSP is attached to these responses.
 
 async function getCachedMeta(ctx: AppContext, siteId: string): Promise<SiteMeta | null> {
   const cached = ctx.metaCache.get(siteId)
@@ -28,7 +26,6 @@ function serveHeaders(objectPath: string, info: ObjectInfo): Headers {
     objectPath.endsWith('.html') ? 'private, no-cache' : 'private, max-age=300',
   )
   headers.set('X-Content-Type-Options', 'nosniff')
-  headers.set('Content-Security-Policy', SANDBOX_CSP)
   return headers
 }
 

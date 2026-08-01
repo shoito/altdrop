@@ -2,7 +2,7 @@
 
 社内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。
 
-フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop.<domain>/s/{siteId}/` で即座に社内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
+フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に社内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
 
 ## アーキテクチャ
 
@@ -19,7 +19,7 @@ flowchart LR
     subgraph RUN["Cloud Run service: altdrop(Hono)"]
       S1["/ → SPA 静的配信"]
       S2["/api/* → 管理 API(Hono RPC)"]
-      S3["/s/:siteId/* → サイト配信(CSP sandbox)"]
+      S3["/s/:siteId/* → サイト配信(別オリジン、Host 振り分け)"]
     end
     JOB["Cloud Run Jobs: altdrop-batch<br/>(期限切れ削除・GC、日次)"]
     GCS[("GCS: altdrop-{env}-sites")]
@@ -44,8 +44,10 @@ flowchart LR
 ```bash
 pnpm install
 docker compose up -d gcs   # fake-gcs-server のみ起動
-pnpm dev                   # Vite dev server (:5173) + Hono (:8787)
+pnpm dev                   # Vite dev server (:5173) + Hono (:8787 ダッシュボード / :8788 サイト配信)
 ```
+
+`.env.example` を `.env.local` にコピーしておくこと(`SITES_ORIGIN` / `SITES_PORT` が未設定だと server は起動時にエラーになる)。
 
 http://localhost:5173 でダッシュボードが開く。認証は `AUTH_MODE=emulate`(`x-dev-user` ヘッダ)でエミュレートされる。
 

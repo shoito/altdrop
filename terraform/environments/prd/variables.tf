@@ -25,7 +25,12 @@ variable "region" {
 }
 
 variable "domain" {
-  description = "Public domain mapped to the Cloud Run service, e.g. altdrop.example.com"
+  description = "Dashboard domain mapped to the Cloud Run service, e.g. altdrop.example.com"
+  type        = string
+}
+
+variable "sites_domain" {
+  description = "Site-serving domain mapped to the same service, e.g. altdrop-sites.example.com"
   type        = string
 }
 

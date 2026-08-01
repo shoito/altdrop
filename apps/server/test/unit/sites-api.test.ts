@@ -15,9 +15,14 @@ import {
   NOW,
   OTHER,
   OWNER,
+  SITES_ORIGIN,
   seedSite,
   sid,
+  sitesHostHeader,
 } from '../helpers/app.js'
+
+/** Serve requests must arrive on the site-serving origin (§8). */
+const serveHeaders = (email: string) => ({ ...asUser(email, false), ...sitesHostHeader() })
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -111,6 +116,10 @@ describe('GET /api/sites', () => {
     expect(res.status).toBe(200)
     const { sites } = (await res.json()) as { sites: SiteSummary[] }
     expect(sites.map((s) => s.siteId).sort()).toEqual([sid('alice1'), sid('alice2')].sort())
+    // url is absolute and points at the serving origin (§8).
+    for (const site of sites) {
+      expect(site.url).toBe(`${SITES_ORIGIN}/s/${site.siteId}/`)
+    }
   })
 
   it('scope=all is admin-only and shows active sites of everyone', async () => {
@@ -220,7 +229,7 @@ describe('DELETE /api/sites/:siteId', () => {
       { 'index.html': '<p>hi</p>' },
     )
     // Warm the serve cache first.
-    const before = await app.request(`/s/${meta.siteId}/`, { headers: asUser(OWNER, false) })
+    const before = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
     expect(before.status).toBe(200)
 
     const res = await app.request(`/api/sites/${meta.siteId}`, {
@@ -231,7 +240,7 @@ describe('DELETE /api/sites/:siteId', () => {
     expect(await storage.getInfo(metaObjectName(meta.siteId))).toBeNull()
     expect(await storage.list(`sites/${meta.siteId}/`)).toEqual([])
 
-    const after = await app.request(`/s/${meta.siteId}/`, { headers: asUser(OWNER, false) })
+    const after = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
     expect(after.status).toBe(404)
 
     const audit = logSpy.mock.calls
@@ -280,6 +289,7 @@ describe('POST /api/sites/:siteId/finalize (new upload)', () => {
     expect(res.status).toBe(200)
     const { site } = (await res.json()) as { site: SiteSummary }
     expect(site.state).toBe('active')
+    expect(site.url).toBe(`${SITES_ORIGIN}/s/${siteId}/`)
     expect(site.fileCount).toBe(2)
     expect(site.sizeBytes).toBeGreaterThan(0)
     // Single top dir stripped; staging removed.
@@ -453,7 +463,7 @@ describe('redeploy flow', () => {
     expect(new TextDecoder().decode(index ?? new Uint8Array())).toBe('old')
     expect(await storage.read(`sites/${meta.siteId}/keep.css`)).not.toBeNull()
     // Serving still works.
-    const serve = await app.request(`/s/${meta.siteId}/`, { headers: asUser(OWNER, false) })
+    const serve = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
     expect(serve.status).toBe(200)
   })
 })
@@ -482,8 +492,8 @@ describe('security headers', () => {
     expect(api.headers.get('x-frame-options')).toBe('DENY')
     expect(api.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
 
-    const site = await app.request(`/s/${meta.siteId}/`, { headers: asUser(OWNER, false) })
+    const site = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
     expect(site.headers.get('x-frame-options')).toBeNull()
-    expect(site.headers.get('content-security-policy')).toContain('sandbox')
+    expect(site.headers.get('content-security-policy')).toBeNull()
   })
 })

@@ -40,6 +40,7 @@ module "run_service" {
   region          = var.region
   project_number  = var.project_number
   domain          = var.domain
+  sites_domain    = var.sites_domain
   admin_emails    = var.admin_emails
   sa_server_email = module.service_accounts.sa_server_email
 
@@ -81,6 +82,7 @@ module "domain_mapping" {
   project_id   = var.project_id
   region       = var.region
   domain       = var.domain
+  sites_domain = var.sites_domain
   service_name = module.run_service.service_name
 
   depends_on = [module.project_services]

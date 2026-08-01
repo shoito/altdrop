@@ -14,13 +14,20 @@ export const ADMIN = 'admin@example.com'
 export const NOW = new Date('2026-08-01T00:00:00.000Z')
 export const DAY = 24 * 60 * 60 * 1000
 
+export const PUBLIC_ORIGIN = 'http://localhost:8787'
+export const SITES_ORIGIN = 'http://localhost:8788'
+
+/** Host header that routes a request to the site-serving origin (§8). */
+export const sitesHostHeader = (): Record<string, string> => ({ host: 'localhost:8788' })
+
 export function emulateEnv(overrides: Record<string, string> = {}): Env {
   return parseEnv({
     GCS_BUCKET: 'altdrop-test-sites',
     AUTH_MODE: 'emulate',
     DEV_USER_EMAIL: OWNER,
     ADMIN_EMAILS: ADMIN,
-    PUBLIC_ORIGIN: 'http://localhost:8787',
+    PUBLIC_ORIGIN,
+    SITES_ORIGIN,
     ...overrides,
   })
 }

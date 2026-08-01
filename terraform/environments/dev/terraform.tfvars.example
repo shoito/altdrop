@@ -5,8 +5,10 @@ project_number = "123456789012"
 env            = "dev"
 region         = "asia-northeast1"
 
-# Public domain mapped to the service (Cloud Run domain mapping)
-domain = "altdrop-dev.example.com"
+# Domains mapped to the service (Cloud Run domain mapping). Both point at the
+# same service; the app splits them by Host header (application.md §8).
+domain       = "altdrop-dev.example.com"
+sites_domain = "altdrop-dev-sites.example.com"
 
 # Google Workspace primary domain allowed through IAP
 workspace_domain = "example.com"

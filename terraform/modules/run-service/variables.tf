@@ -20,7 +20,12 @@ variable "project_number" {
 }
 
 variable "domain" {
-  description = "Public domain, e.g. altdrop.example.com"
+  description = "Dashboard domain, e.g. altdrop.example.com"
+  type        = string
+}
+
+variable "sites_domain" {
+  description = "Site-serving domain, e.g. altdrop-sites.example.com"
   type        = string
 }
 

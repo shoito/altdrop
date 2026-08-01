@@ -6,6 +6,8 @@ import { asUser } from './auth.js'
 type PlaywrightFixture = PlaywrightWorkerArgs['playwright']
 
 export const BASE_URL = 'http://localhost:8787'
+/** Site-serving origin (§8); SiteSummary.url points here. */
+export const SITES_URL = 'http://localhost:8788'
 export const GCS_URL = 'http://localhost:4443'
 export const BUCKET = 'altdrop-e2e-sites'
 

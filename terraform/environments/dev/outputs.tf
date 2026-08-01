@@ -4,7 +4,7 @@ output "service_url" {
 }
 
 output "domain_mapping_resource_records" {
-  description = "DNS records to register for the domain mapping"
+  description = "DNS records to register per mapped domain (dashboard / site serving)"
   value       = module.domain_mapping.resource_records
 }
 

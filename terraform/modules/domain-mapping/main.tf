@@ -9,8 +9,12 @@
 # Prerequisite: the account applying this (sa-terraform) must be a verified
 # owner of the domain in Google Search Console (§4.2).
 
+# Both the dashboard and the site-serving domain point at the SAME service;
+# the app splits them by Host header (application.md §8, infrastructure.md §4.3).
 resource "google_cloud_run_domain_mapping" "altdrop" {
-  name     = var.domain # e.g. altdrop.example.com
+  for_each = toset([var.domain, var.sites_domain])
+
+  name     = each.value # e.g. altdrop.example.com / altdrop-sites.example.com
   location = var.region
 
   metadata {

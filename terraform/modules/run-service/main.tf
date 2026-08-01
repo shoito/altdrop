@@ -51,6 +51,12 @@ resource "google_cloud_run_v2_service" "altdrop" {
         name  = "PUBLIC_ORIGIN"
         value = "https://${var.domain}"
       }
+      # Site-serving origin (§8). SITES_PORT stays unset in production: one
+      # port, split by Host header.
+      env {
+        name  = "SITES_ORIGIN"
+        value = "https://${var.sites_domain}"
+      }
 
       # /healthz is probe-only (probes bypass ingress, hence unaffected by IAP).
       startup_probe {

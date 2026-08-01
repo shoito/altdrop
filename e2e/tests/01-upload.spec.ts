@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { SITES_URL } from '../helpers/api.js'
 import { makeSiteZip, uniqueMarker } from '../helpers/fixtures.js'
 import { pickZip, siteRow, waitForPublished } from '../helpers/ui.js'
 
@@ -14,11 +15,12 @@ test('zip upload via the dashboard publishes a site', async ({ page }) => {
 
   const siteId = await waitForPublished(page)
 
-  // The new site appears in "my sites" with an open link to the same URL.
+  // The new site appears in "my sites" with an open link to the same URL on
+  // the site-serving origin.
   const row = siteRow(page, marker)
   await expect(row).toBeVisible()
   await expect(row.getByRole('link', { name: '開く' })).toHaveAttribute(
     'href',
-    new RegExp(`/s/${siteId}/$`),
+    `${SITES_URL}/s/${siteId}/`,
   )
 })

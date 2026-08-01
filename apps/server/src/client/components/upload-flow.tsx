@@ -54,8 +54,8 @@ export function UploadFlow({
       {phase.step === 'done' && (
         <p>
           公開しました:{' '}
-          <a href={`/s/${phase.siteId}/`} target="_blank" rel="noreferrer">
-            /s/{phase.siteId}/
+          <a href={phase.url} target="_blank" rel="noreferrer">
+            {phase.url}
           </a>{' '}
           <button type="button" onClick={onReset}>
             OK

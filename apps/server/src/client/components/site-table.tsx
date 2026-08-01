@@ -77,7 +77,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
           </thead>
           <tbody>
             {sites.map((site) => {
-              const url = `${location.origin}/s/${site.siteId}/`
+              const url = site.url
               const uploading = site.state === 'uploading'
               return (
                 <tr key={site.siteId}>

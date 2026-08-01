@@ -41,9 +41,11 @@ export async function updateMeta(
   })
 }
 
-export function toSummary(meta: SiteMeta): SiteSummary {
+/** `sitesOrigin` is env.SITES_ORIGIN: summaries expose the absolute site URL (§8). */
+export function toSummary(meta: SiteMeta, sitesOrigin: string): SiteSummary {
   return {
     siteId: meta.siteId,
+    url: `${sitesOrigin}/s/${meta.siteId}/`,
     title: meta.title,
     owner: meta.owner,
     createdAt: meta.createdAt,

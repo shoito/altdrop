@@ -80,9 +80,8 @@ export function App() {
             <li>公開ルートに index.html が必要です(単一トップフォルダは自動で除かれます)。</li>
             <li>zip 上限 100 MiB / 展開後 512 MiB / 5,000 ファイル。</li>
             <li>
-              配信ページはサンドボックス化されます。タグ読み込み(&lt;script&gt; / &lt;link&gt; /
-              &lt;img&gt; など)は動作しますが、ページ内 JS からの fetch / XHR / WebSocket / Service
-              Worker は利用できません(JSON を fetch する SPA は動作しません)。
+              サイトは配信専用ドメインで動作し、ダッシュボードとはオリジンが分離されています(初回のみ
+              IAP のサインインが別途必要です)。
             </li>
             <li>再デプロイは URL を維持したまま中身を差し替えます(期限は +30 日にリセット)。</li>
           </ul>

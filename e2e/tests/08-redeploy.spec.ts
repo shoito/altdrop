@@ -32,7 +32,7 @@ test('redeploy serves new content at the same URL and resets expiry', async ({
   expect(publishedId).toBe(site.siteId)
 
   // Same URL, new content.
-  const served = await request.get(`/s/${site.siteId}/`)
+  const served = await request.get(site.url)
   expect(served.status()).toBe(200)
   expect(await served.text()).toBe(indexHtml(markerV2))
 

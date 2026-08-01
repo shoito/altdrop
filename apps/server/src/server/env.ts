@@ -13,11 +13,15 @@ const rawEnvSchema = z.object({
   DEV_USER_EMAIL: z.string().default('dev@example.com'),
   ADMIN_EMAILS: z.string().default(''),
   PUBLIC_ORIGIN: z.string().min(1),
+  SITES_ORIGIN: z.string().min(1),
+  SITES_PORT: z.coerce.number().int().positive().optional(),
 })
 
 export interface Env extends z.infer<typeof rawEnvSchema> {
   /** Lower-cased, trimmed list parsed from ADMIN_EMAILS. */
   adminEmails: string[]
+  /** Host (with port) of SITES_ORIGIN; matched against the Host header (§8). */
+  sitesHost: string
 }
 
 export function parseEnv(raw: Record<string, string | undefined>): Env {
@@ -28,8 +32,16 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
   if (parsed.AUTH_MODE === 'iap' && !parsed.IAP_AUDIENCE) {
     throw new Error('IAP_AUDIENCE is required when AUTH_MODE=iap')
   }
+  let sitesUrl: URL
+  try {
+    sitesUrl = new URL(parsed.SITES_ORIGIN)
+  } catch {
+    throw new Error('SITES_ORIGIN must be an absolute URL, e.g. https://altdrop-sites.example.com')
+  }
   return {
     ...parsed,
+    SITES_ORIGIN: sitesUrl.origin,
+    sitesHost: sitesUrl.host,
     adminEmails: parsed.ADMIN_EMAILS.split(',')
       .map((s) => s.trim().toLowerCase())
       .filter((s) => s.length > 0),

@@ -12,7 +12,7 @@ export type UploadPhase =
   | { step: 'zipping' }
   | { step: 'uploading'; sent: number; total: number }
   | { step: 'finalizing' }
-  | { step: 'done'; siteId: string }
+  | { step: 'done'; siteId: string; url: string }
   | { step: 'error'; message: string }
 
 const FINALIZE_RETRIES = 5
@@ -51,9 +51,13 @@ export function useUpload(onFinished: () => void) {
     }
 
     setPhase({ step: 'finalizing' })
+    let url = ''
     for (let attempt = 0; ; attempt += 1) {
       const res = await api.sites[':siteId'].finalize.$post({ param: { siteId } })
-      if (res.ok) break
+      if (res.ok) {
+        url = (await res.json()).site.url
+        break
+      }
       if (res.status === 503 && attempt < FINALIZE_RETRIES) {
         const retryAfter = Number(res.headers.get('retry-after') ?? '5')
         await sleep(Math.max(1, retryAfter) * 1000)
@@ -62,7 +66,7 @@ export function useUpload(onFinished: () => void) {
       setPhase({ step: 'error', message: `公開処理に失敗しました: ${await readErrorMessage(res)}` })
       return
     }
-    setPhase({ step: 'done', siteId })
+    setPhase({ step: 'done', siteId, url })
     onFinished()
   }
 

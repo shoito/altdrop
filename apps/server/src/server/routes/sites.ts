@@ -73,7 +73,7 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
   const staging = await ctx.storage.getInfo(stagingName)
   if (!staging) {
     // Idempotency: already processed -> 200, nothing uploaded yet -> 409.
-    if (meta.state === 'active') return toSummary(meta)
+    if (meta.state === 'active') return toSummary(meta, ctx.env.SITES_ORIGIN)
     throw new ApiError(409, 'zip_not_uploaded')
   }
   if (staging.size > MAX_ZIP_BYTES) throw new ApiError(413, 'zip_too_large')
@@ -117,7 +117,7 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
     ctx.metaCache.invalidate(siteId)
     ctx.uploadSessions.delete(siteId)
     if (isRedeploy) audit('site.redeploy', { siteId, userEmail })
-    return toSummary(updated)
+    return toSummary(updated, ctx.env.SITES_ORIGIN)
   } finally {
     ctx.extractSemaphore.release()
     await rm(tmpDir, { recursive: true, force: true })
@@ -179,7 +179,7 @@ export function createSitesRoutes(ctx: AppContext) {
           return meta.state === 'active' || meta.state === 'uploading'
         })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map(toSummary)
+        .map((meta) => toSummary(meta, ctx.env.SITES_ORIGIN))
       return c.json({ sites })
     })
     .post('/sites/:siteId/redeploy', zValidator('json', redeploySchema), async (c) => {
@@ -207,7 +207,7 @@ export function createSitesRoutes(ctx: AppContext) {
       await updateMeta(ctx.storage, updated, metageneration)
       ctx.metaCache.invalidate(siteId)
       audit('site.extend', { siteId, userEmail, newExpiresAt })
-      return c.json({ site: toSummary(updated) })
+      return c.json({ site: toSummary(updated, ctx.env.SITES_ORIGIN) })
     })
     .delete('/sites/:siteId', async (c) => {
       const siteId = c.req.param('siteId')

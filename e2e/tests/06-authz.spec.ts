@@ -39,6 +39,6 @@ test('another user cannot modify or even list an owned site', async ({
   await bobContext.close()
 
   // The site is untouched: still served for everyone.
-  const served = await request.get(`/s/${site.siteId}/`)
+  const served = await request.get(site.url)
   expect(served.status()).toBe(200)
 })

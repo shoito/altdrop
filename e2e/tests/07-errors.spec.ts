@@ -1,6 +1,6 @@
 import { MAX_ZIP_BYTES } from '@altdrop/shared/limits'
 import { expect, test } from '@playwright/test'
-import { createAndUpload, listSites } from '../helpers/api.js'
+import { createAndUpload, listSites, SITES_URL } from '../helpers/api.js'
 import { makeNoIndexZip, makeZipSlipZip, uniqueMarker } from '../helpers/fixtures.js'
 import { pickZip } from '../helpers/ui.js'
 
@@ -15,7 +15,7 @@ test('zip slip archive is rejected at finalize with 4xx', async ({ request }) =>
   expect(finalized.status()).toBe(400)
 
   // Nothing got published.
-  const served = await request.get(`/s/${siteId}/`)
+  const served = await request.get(`${SITES_URL}/s/${siteId}/`)
   expect(served.status()).toBe(404)
 })
 

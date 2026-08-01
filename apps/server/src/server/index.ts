@@ -35,8 +35,15 @@ app.get('*', (c) => {
   return c.html(indexHtml)
 })
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+const logListening = (info: { port: number }) => {
   console.log(
     JSON.stringify({ severity: 'INFO', message: `altdrop server listening on :${info.port}` }),
   )
-})
+}
+
+serve({ fetch: app.fetch, port: env.PORT }, logListening)
+// Local / E2E only: a second port stands in for the site-serving origin so the
+// Host-based split (§8) behaves exactly like production.
+if (env.SITES_PORT !== undefined) {
+  serve({ fetch: app.fetch, port: env.SITES_PORT }, logListening)
+}
