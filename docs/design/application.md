@@ -243,7 +243,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 | `ETag` | GCS の値(`If-None-Match` 一致で 304) |
 | `Cache-Control` | `.html`: `private, no-cache` / それ以外: `private, max-age=300`(IAP 保護コンテンツのため **private 必須**) |
 | `X-Content-Type-Options` | `nosniff` |
-| `Content-Security-Policy` | `sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads`(**`allow-same-origin` は付けない**) |
+| (CSP) | **付けない** — 隔離は配信オリジン分離で担保(§8) |
 
 ### 3.7 Hono RPC の型共有
 
@@ -457,16 +457,32 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 ---
 
-## 8. セキュリティ(同一オリジン問題と CSP sandbox)
+## 8. セキュリティ(オリジン分離)
 
-パス方式(`/s/{siteId}/`)の帰結として、アップロードされた任意の HTML/JS がダッシュボード・管理 API と同一オリジンで実行される。緩和策を 2 層で組み込む:
+アップロードされた任意の HTML/JS を、ダッシュボード・管理 API と**別オリジン**で配信することで隔離する。CSP `sandbox` は使わない(PoC 用途で fetch / localStorage / Service Worker が動かないのは実用上の致命傷になるため)。
 
-1. `/s/*` 応答に `Content-Security-Policy: sandbox allow-scripts ...`(**`allow-same-origin` を付けない**)→ 文書のオリジンが opaque になり、cookie 付き同一オリジン fetch・storage アクセスを遮断
-2. 変更系 API(POST/PATCH/DELETE)は独自ヘッダ **`x-altdrop-requested: 1`** を必須化(CSRF ガード)→ opaque オリジンからは CORS プリフライトが通らず実行不能
+### 2 つのオリジン(単一 Cloud Run サービス + Host 振り分け)
 
-**機能制約(仕様として明記・ヘルプ掲載)**: IAP セッション cookie は HttpOnly + SameSite=None のため、opaque origin 文書でも**タグ由来サブリソース(`<script>`/`<link>`/`<img>` 等)の読み込みは成立**する(検証済み)。一方、ホストサイト内 JS からの **fetch / XHR / WebSocket / Service Worker は不可**(`Origin: null` の CORS リクエストとなり API は CORS 応答を返さない)。「JSON を fetch する SPA は altdrop 上で動かない」。救済の解除オプションは設けない。実装フェーズ最初のスパイクに「sandbox 配下での実サイト表示確認」を含める。
+| オリジン | env | 提供するもの | 拒否するもの |
+|---|---|---|---|
+| ダッシュボード | `PUBLIC_ORIGIN`(例 `https://altdrop.<domain>`) | SPA、`/api/*`、`/gcs-upload/*`(emulate 時) | `/s/*` → `308` で配信オリジンへリダイレクト |
+| サイト配信 | `SITES_ORIGIN`(例 `https://altdrop-sites.<domain>`) | `/s/{siteId}/*` のみ | `/api/*`・SPA → `404` |
 
-その他: ダッシュボード / API 応答に `X-Frame-Options: DENY` + `frame-ancestors 'none'`(クリックジャッキング対策)。
+- **同一の Cloud Run サービス**に 2 つのドメインマッピングを向け、リクエストの `Host` ヘッダで判定する(ALB もワイルドカード証明書も不要)。判定は `SITES_ORIGIN` の host(ポート含む)と `Host` の一致
+- 両オリジンとも IAP 配下(同一サービスのため)。**IAP サインインはドメインごとに 1 回ずつ必要**になる — 初回のみ、以後は cookie で維持
+- ローカル / E2E は 1 プロセスが 2 ポートを listen して同じ判定を通す(`PORT`=ダッシュボード、`SITES_PORT`=配信)。ポートが違えばブラウザ上も別オリジン扱いになるため、本番と同じ隔離特性でテストできる
+- API が返す `SiteSummary.url` は **配信オリジンの絶対 URL**(`${SITES_ORIGIN}/s/{siteId}/`)。SPA の「開く」「コピー」はこれをそのまま使う
+
+### なぜこれで守れるか
+
+アップロードされたサイトの JS は配信オリジンで動くため、ダッシュボード / API に対しては**クロスオリジン**になる。API は CORS 応答を一切返さないので、cookie 付きであってもレスポンスを読めない。加えて変更系 API は独自ヘッダ **`x-altdrop-requested: 1`** を必須とし(プリフライトが通らない)、IAP cookie は HttpOnly のため JS から読めない。
+
+**受け入れるリスク**: サイト同士は同一オリジンを共有するため、サイト A の JS はサイト B のコンテンツを読める / storage を汚せる。全社員が全サイトを URL で閲覧できる前提の社内ツールであり、実害は小さいと判断した。サイトごとの完全隔離が必要になったら、`{siteId}.<sites-domain>` のワイルドカード方式(ワイルドカード証明書 + ALB)へ移行する。
+
+### ヘッダ
+
+- ホストサイト(`/s/*`): `X-Content-Type-Options: nosniff`、Content-Type は展開時に決定した値、`Cache-Control`(§3.6)。**CSP は付けない**
+- ダッシュボード / API: `X-Frame-Options: DENY` + `Content-Security-Policy: frame-ancestors 'none'`(クリックジャッキング対策)
 
 ---
 
@@ -528,7 +544,9 @@ pnpm dev                      # Vite dev server(:5173、/api・/s・/gcs-upload 
 | `AUTH_MODE` | ローカル / E2E のみ(`emulate`) | – | 未設定時は必ず JWT 検証(フェイルクローズ) |
 | `DEV_USER_EMAIL` | ローカルのみ | – | `x-dev-user` 欠落時のフォールバック |
 | `ADMIN_EMAILS` | ✓ | – | カンマ区切り。全サイト操作可 |
-| `PUBLIC_ORIGIN` | ✓ | – | resumable セッションの `origin` 指定・URL 生成 |
+| `PUBLIC_ORIGIN` | ✓ | – | ダッシュボードのオリジン。resumable セッションの `origin` 指定・Host 判定 |
+| `SITES_ORIGIN` | ✓ | – | サイト配信オリジン。`SiteSummary.url` の組み立て・Host 判定 |
+| `SITES_PORT` | ローカル / E2E のみ | – | 配信オリジン用の追加 listen ポート(本番は単一ポート + Host 判定) |
 
 ---
 

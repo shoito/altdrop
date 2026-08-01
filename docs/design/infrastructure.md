@@ -110,8 +110,12 @@ terraform/
 ### 4.3 Terraform 実装
 
 ```hcl
+# 2 つのドメインを同じサービスにマッピングする(ダッシュボード / サイト配信)。
+# アプリは Host ヘッダで振り分ける — application.md §8。
 resource "google_cloud_run_domain_mapping" "altdrop" {
-  name     = var.domain            # 例: altdrop.example.com
+  for_each = toset([var.domain, var.sites_domain])
+
+  name     = each.value            # 例: altdrop.example.com / altdrop-sites.example.com
   location = "asia-northeast1"
   metadata { namespace = var.project_id }
   spec { route_name = google_cloud_run_v2_service.altdrop.name }
@@ -143,7 +147,7 @@ resource "google_storage_bucket" "sites" {
 
   # 本番のブラウザ → GCS resumable 直 PUT 用 CORS(セッション開始時 origin 指定のフォールバック)
   cors {
-    origin          = ["https://${var.domain}"]
+    origin          = ["https://${var.domain}"]   # アップロードはダッシュボード側からのみ
     method          = ["PUT", "OPTIONS"]
     response_header = ["Content-Range", "Content-Type", "x-goog-resumable", "Range"]
     max_age_seconds = 3600
@@ -183,7 +187,8 @@ resource "google_cloud_run_v2_service" "altdrop" {
       env { name = "GCS_BUCKET",    value = "altdrop-${var.env}-sites" }
       env { name = "IAP_AUDIENCE",  value = "/projects/${var.project_number}/locations/asia-northeast1/services/altdrop" }
       env { name = "ADMIN_EMAILS",  value = var.admin_emails }
-      env { name = "PUBLIC_ORIGIN", value = "https://${var.domain}" }
+      env { name = "PUBLIC_ORIGIN", value = "https://${var.domain}" }        # ダッシュボード
+      env { name = "SITES_ORIGIN",  value = "https://${var.sites_domain}" }  # サイト配信(別オリジン)
       # AUTH_MODE / DEV_USER_EMAIL / STORAGE_EMULATOR_HOST は本番では設定しない
 
       startup_probe  { http_get { path = "/healthz", port = 8787 } }
@@ -281,7 +286,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 2. **ドメイン所有権確認**: Search Console でベースドメインを TXT レコードで確認 → **sa-terraform を確認済み所有者に追加**(§4.2。sa-terraform は先に手動作成するか、この手順を 4 の後に回して 2 段階 apply でもよい)
 3. `terraform/environments/{env}` の `backend.tf` を tfstate バケットに向け、`terraform init`
 4. **`terraform apply`(1 回目)**: 全リソース作成。Cloud Run service / job は**プレースホルダイメージ**(`us-docker.pkg.dev/cloudrun/container/hello`)で作成される(`ignore_changes[image]` を service / job 両方に設定済みのため、以後 Terraform はイメージに触れない)。**注意**: monitoring の Slack 通知チャネルは、事前に Cloud Monitoring コンソールで Slack ワークスペース連携(OAuth、環境プロジェクトごと初回のみ)を済ませておくこと。未連携の場合はチャネル作成が失敗するため、連携後に再 apply する
-5. **DNS 登録**: domain-mapping の `resource_records` 出力(CNAME `ghs.googlehosted.com`)を DNS に登録。証明書プロビジョニング完了(マッピングのステータスが Ready)まで待つ
+5. **DNS 登録**: domain-mapping の `resource_records` 出力(CNAME `ghs.googlehosted.com`)を **2 ドメイン分**(`domain` / `sites_domain`)DNS に登録。証明書プロビジョニング完了(両マッピングのステータスが Ready)まで待つ。所有権確認(§4.2)は共通のベースドメインに対して 1 回で足りる
 6. **GitHub 設定**: Environments(dev / prd / prd-plan)に `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` を登録([cicd.md](./cicd.md) §4)
 7. **初回 deploy.yml 実行**(main へ push または手動 dispatch): server / batch イメージを build & push し、service / job のイメージを差し替え(鶏卵問題の解決 — レビュー指摘 5-4)
 8. **★IAP サインイン検証(必須)**: ブラウザで `https://altdrop.<domain>/` を開き、**マッピングドメイン経由で IAP の Google サインインが完走してダッシュボードが表示される**ことを確認(Preview のドメインマッピング × 直接 IAP の組合せは公式未検証のため、この確認が採用可否の最終ゲート)。あわせて `run.app` URL でも IAP が強制されることを確認

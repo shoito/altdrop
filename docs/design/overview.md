@@ -12,7 +12,7 @@
 
 ## 1. 目的
 
-- フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop.<domain>/s/{siteId}/` で即座に社内公開される
+- フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop-sites.<domain>/s/{siteId}/` で即座に社内公開される(ダッシュボードは `https://altdrop.<domain>`。配信を別オリジンにする理由は application.md §8)
 - ダッシュボードで一覧(**自分のサイトのみ**。全サイト一覧は `ADMIN_EMAILS` の管理者のみ)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
@@ -43,7 +43,7 @@
 |---|---|---|---|
 | 1 | サービス構成 | **単一 Cloud Run サービス `altdrop`**(Hono)が「ダッシュボード SPA 静的配信 + `/api/*` 管理 API(Hono RPC)+ `/s/{siteId}/*` サイト配信」の全てを担う | IAP 直接統合 GA により LB 不要。パス分岐もアプリ内で完結。構成・コスト・運用の全面簡素化(§2) |
 | 2 | フロントエンド | Next.js 不採用。**Vite + React SPA を `apps/server` パッケージ内に同居**させ、`vite build` → `dist/public` を Hono の `serveStatic` で配信 | ダッシュボードは完全 CSR で SSR 不要。同一パッケージなので Hono RPC の型共有がビルド境界なしで完結 |
-| 3 | 公開方式 | パス方式 `https://altdrop.<domain>/s/{siteId}/` | 単一ドメイン・証明書 1 枚で完結。同一オリジンリスクは CSP `sandbox` + CSRF ヘッダの 2 層防御で緩和(application.md §8) |
+| 3 | 公開方式 | パス方式。ただし**配信は別オリジン** `https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードは `https://altdrop.<domain>`) | 同一 Cloud Run サービスに 2 ドメインをマッピングし Host で振り分け。ワイルドカード証明書も ALB も不要のまま、アップロードされた JS をダッシュボード / API からオリジン分離できる。CSP `sandbox` は使わない(PoC で fetch / localStorage / SW が動かないため)— application.md §8 |
 | 4 | 独自ドメイン | **Cloud Run ドメインマッピング(Preview)**。ドメイン所有権確認(Search Console)が前提 | LB なしで独自ドメインを付与できる唯一の手段。Preview リスクはユーザーが受容(§2.1)。フォールバックあり |
 | 5 | 認証 | 全体 IAP(Google Workspace)。**Cloud Run 直接 IAP(`iap_enabled = true`、2026-03 GA)** | 追加コストなし・`run.app` 直接 URL も自動保護・OAuth クライアント管理が完全に不要(Google 管理クライアントが組織内限定を仕様として保証) |
 | 6 | IAP JWT の aud | `/projects/{PROJECT_NUMBER}/locations/asia-northeast1/services/altdrop`(**Cloud Run 直接 IAP 形式**。LB 経由の backendServices 形式ではない)。Terraform が組み立てて env `IAP_AUDIENCE` で注入 | 構成に依存する値をアプリから隔離。形式は公式ドキュメントで検証済み |
@@ -79,12 +79,12 @@ flowchart LR
   end
 
   subgraph GCP["GCP プロジェクト(dev / prd, asia-northeast1)"]
-    DM["ドメインマッピング(Preview)<br/>altdrop.&lt;domain&gt;"]
+    DM["ドメインマッピング(Preview) ×2<br/>altdrop.&lt;domain&gt;(ダッシュボード)<br/>altdrop-sites.&lt;domain&gt;(配信)"]
     IAP["IAP(Cloud Run 直接統合)<br/>Google Workspace 組織内限定"]
     subgraph RUN["Cloud Run service: altdrop(Hono, port 8787)"]
       S1["/ → SPA 静的配信(dist/public)"]
       S2["/api/* → 管理 API(Hono RPC)"]
-      S3["/s/:siteId/* → サイト配信(CSP sandbox)"]
+      S3["/s/:siteId/* → サイト配信(別オリジン)"]
     end
     JOB["Cloud Run Jobs: altdrop-batch<br/>(期限切れ削除・GC)"]
     SCH["Cloud Scheduler<br/>JST 04:00 日次"]
@@ -102,7 +102,7 @@ flowchart LR
 
 | コンポーネント | 責務 |
 |---|---|
-| `apps/server`(Cloud Run service `altdrop`) | ①ダッシュボード SPA の静的配信、②`/api/*` 管理 API(作成 / finalize / 一覧 / 延長 / 削除、Hono RPC 型公開)、③`/s/{siteId}/*` サイト配信(CSP sandbox・ETag/304・404.html・410)、④zip 検証・展開(zip slip / zip bomb 対策)、⑤ローカル用 GCS アップロードプロキシ(`/gcs-upload/*`、emulate 時のみ)、⑥削除 / 延長の監査ログ出力 |
+| `apps/server`(Cloud Run service `altdrop`) | ①ダッシュボード SPA の静的配信、②`/api/*` 管理 API(作成 / finalize / 一覧 / 延長 / 削除、Hono RPC 型公開)、③`/s/{siteId}/*` サイト配信(配信オリジンのみ・ETag/304・404.html・410)、④zip 検証・展開(zip slip / zip bomb 対策)、⑤ローカル用 GCS アップロードプロキシ(`/gcs-upload/*`、emulate 時のみ)、⑥削除 / 延長の監査ログ出力 |
 | `apps/batch`(Cloud Run Jobs `altdrop-batch`) | 日次: 期限切れサイト削除、中断アップロード GC(24h)、孤児オブジェクト GC。冪等・再実行安全。失敗時 exit 1 → Monitoring アラート |
 | `packages/shared` | メタデータキー定義・zod スキーマ・サイズ上限等の定数の**単一の真実** |
 | `e2e` | Playwright E2E(fake-gcs-server + ビルド済み server、`AUTH_MODE=emulate`) |
@@ -137,7 +137,7 @@ flowchart LR
 | **Cloud CDN** | IAP 保護対象との併用不可(キャッシュヒットが認証をバイパス) |
 | **署名付き URL(V4)アップロード** | ブラウザ再開制御が粗く、ローカル(fake-gcs-server)との相性が悪い。サーバー起点 resumable セッション方式を採用 |
 | **カナリア / 段階的リリース** | 社内ツールかつ dev 環境での事前検証があるため即時 100% 切替。障害影響が大きくなったら再検討 |
-| **ホストサイト内の fetch / XHR / WebSocket / Service Worker** | CSP `sandbox`(opaque origin)配信の帰結として動作しない(`<script>`/`<link>`/`<img>` 等のタグ読み込みは可)。ダッシュボードのヘルプに明記(application.md §8) |
+| **サイト同士の相互干渉** | 全サイトが配信オリジンを共有するため、サイト A の JS はサイト B のコンテンツ / storage にアクセスできる。全社員が全サイトを URL で閲覧できる前提のため実害小と判断(application.md §8)。完全隔離が必要になったらワイルドカード方式へ移行 |
 | **IAP 保護下の外形監視(uptime check)** | プログラマティックアクセス不可と同根で実現不能。ログ / メトリクスベース監視で代替 |
 
 ---

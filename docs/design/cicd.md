@@ -192,7 +192,7 @@ jobs:
           use_bedrock: "true"
           prompt: |
             このPRをレビューしてください。観点: 認可(owner/admin)の破壊、zip 展開の安全対策(zip slip / 上限)の緩和、
-            メタデータキー定義(packages/shared)との不整合、IAP 検証のバイパス、CSP sandbox の弱体化。
+            メタデータキー定義(packages/shared)との不整合、IAP 検証のバイパス、配信オリジン分離(Host 振り分け)の弱体化。
             重大な問題のみ指摘し、スタイルの指摘はしない。
           claude_args: '--model <BEDROCK_MODEL_ID> --max-turns 10'
 ```
@@ -289,6 +289,8 @@ export default defineConfig({
       DEV_USER_EMAIL: 'alice@example.com',
       ADMIN_EMAILS: 'admin@example.com',
       PUBLIC_ORIGIN: 'http://localhost:8787',
+      SITES_ORIGIN: 'http://localhost:8788',
+      SITES_PORT: '8788',
     },
   },
 })
@@ -299,7 +301,7 @@ export default defineConfig({
 | # | シナリオ | 検証内容 |
 |---|---|---|
 | 1 | zip アップロード | ドロップゾーンに fixture zip を投入(`filechooser` / `DataTransfer`)→ 進捗 → 完了 → サイト URL 表示 |
-| 2 | 公開確認 | `GET /s/{siteId}/` → 200 + index.html 内容一致。`/s/{siteId}/assets/...` も 200。CSP `sandbox` ヘッダ付与を確認 |
+| 2 | 公開確認 | `GET /s/{siteId}/` → 200 + index.html 内容一致。`/s/{siteId}/assets/...` も 200。配信オリジンでのみ 200(ダッシュボードオリジンでは 308)を確認 |
 | 3 | 一覧 | alice の一覧には自分のサイトのみ表示され、bob 作成分(APIRequestContext + `asUser('bob@…')` で準備)は**出ない**。admin(`asUser('admin@example.com')`)は「全体」タブで bob の分も見える。非 admin の `scope=all` 直叩きは 403 |
 | 4 | 期限延長 | 延長操作 → 一覧の expires-at が +30 日。fake-gcs の API 直読みでメタデータも確認 |
 | 5 | 削除 | 削除 → 一覧から消える → `GET /s/{siteId}/` が **即** 404(単一インスタンス + invalidate) |
@@ -333,7 +335,7 @@ export default defineConfig({
 - apps/server = Hono + Vite React SPA 同居(:8787)。/api(RPC)・/s/{siteId}/*(配信)・SPA
 - 認証は IAP(Cloud Run 直接統合)。AUTH_MODE=emulate + x-dev-user はローカル/E2E 専用
   (NODE_ENV=production では起動エラー)。認可判断は JWT 検証結果のみ
-- siteId は ^[a-z0-9]{20}$。/s/* 応答は CSP sandbox(allow-same-origin 禁止)
+- siteId は ^[a-z0-9]{20}$。/s/* は SITES_ORIGIN の Host でのみ配信(ダッシュボードオリジンでは 308)。CSP sandbox は使わない
 - apps/batch: 期限切れサイトの日次削除(Cloud Run Jobs + Scheduler)
 
 ## 規約
