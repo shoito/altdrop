@@ -13,7 +13,7 @@
 ## 1. 目的
 
 - フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop.<domain>/s/{siteId}/` で即座に社内公開される
-- ダッシュボードで一覧(自分 / 全体)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
+- ダッシュボードで一覧(**自分のサイトのみ**。全サイト一覧は `ADMIN_EMAILS` の管理者のみ)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
 ## 2. アーキテクチャ簡素化の経緯(重要)
@@ -51,6 +51,7 @@
 | 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 社内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
 | 9 | メタデータキー | kebab-case の 8 キー(`owner`, `created-at`, `expires-at`, `title`, `size-bytes`, `file-count`, `state`, `schema-version`)。定義は `packages/shared/src/meta-keys.ts` のみ | キー名の不一致は直接バグを生むため、単一の真実に集約 |
 | 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
+| 10a | 一覧の可視範囲 | **一覧は自分のサイトのみ**。scope=all(全サイト一覧)は `ADMIN_EMAILS` のみ。URL を知っていれば閲覧は組織内の誰でも可(IAP 内) | 「誰が何を公開中か」の一覧公開はプライバシー配慮で管理者限定に(ユーザー決定) |
 | 10b | 再デプロイ | **明示的な再デプロイ操作**(owner/admin のみ)で siteId(URL)維持のまま中身を差し替え。期限は now+30 日にリセット。**同名フォルダ/zip による自動上書きは不採用**(「同名だが別物」で既存サイトが黙って消える事故を防ぐ。通常アップロードは常に新 siteId) | URL を配り直さずに更新できる。更新意図が明示的で安全 |
 | 11 | アップロード | サーバー起点 resumable セッション + ブラウザからセッション URI へ直 PUT(8 MiB チャンク)。**ローカル/E2E は Hono のプロキシルート `/gcs-upload/*`(emulate 時のみ有効)経由が正** | Cloud Run の HTTP/1 32 MiB 制限を回避。署名不要のため fake-gcs-server でもそのまま動く。fake-gcs-server の CORS/preflight 不備が既知のため実ブラウザ直 PUT はローカルでは使わない |
 | 12 | セッション URI の扱い | bearer トークン相当: TLS 必須・ログ出力禁止・書込先は `staging/{siteId}/site.zip` 固定・`staging/` は age=1d ライフサイクルで自動削除 | セッション URI は保持者なら誰でも追加認証なしでアップロード可能(GCS 公式)。漏えい時の影響を staging 書込のみに限定 |
@@ -58,7 +59,10 @@
 | 14 | 期限管理 | デフォルト 30 日、延長上限 now+90 日。日次 batch(Cloud Run Jobs + Scheduler、JST 04:00)が削除 | 要件。batch の失敗は Cloud Monitoring アラートで検知(下記「非採用」の Custom-Time 代替) |
 | 15 | 環境 | dev / prd で GCP プロジェクト分離。リージョン asia-northeast1 | 要件 |
 | 16 | モノレポ | pnpm@11.3.0 + turbo。`apps/server`(Hono + Vite React SPA 同居)/ `apps/batch` / `packages/shared` / `e2e`(すべて pnpm workspace) | packageManager はローカル実測(pnpm 11.3.0)と一致させて固定。e2e を workspace に含める(旧設計の漏れをレビューで是正) |
-| 17 | サービスリソース | memory 4Gi / cpu 2 / **concurrency 16** / timeout 900s を単一サービスに適用 | zip 展開(finalize)が最重量処理のため旧 api 相当の設定を採用。展開はプロセス内セマフォで同時 2 件に制限 |
+| 17 | サービスリソース | memory 2Gi / cpu 2 / **concurrency 16** / timeout 900s を単一サービスに適用 | zip 展開(finalize)が最重量処理。展開はプロセス内セマフォで同時 2 件に制限。zip 上限 100 MiB のため 2Gi で十分 |
+| 17b | アップロード上限 | zip 100 MiB / 展開後 512 MiB / 5,000 ファイル / 単一ファイル 100 MiB | 通常の静的サイトには十分。動画置き場化などの誤用を抑止(ユーザー決定) |
+| 17c | 監視通知先 | Cloud Monitoring アラートは **Slack** チャネルに通知 | ユーザー決定。初回のみコンソールでワークスペース連携が必要(infrastructure.md §8) |
+| 17d | Claude Code Action | 認証は **AWS Bedrock**(OIDC + IAM ロール)で Claude Sonnet を利用 | ユーザー決定。ANTHROPIC_API_KEY 不要、Bedrock 課金に統合(cicd.md §1.4) |
 | 18 | ブランチ運用 | GitLab Flow: main→dev 自動デプロイ、production→prd 自動デプロイ(昇格 PR 経由) | 要件 |
 | 19 | デプロイ分担 | CI はイメージ差し替えのみ。サービス設定(env / CPU / memory / concurrency / timeout)は Terraform 管理(`ignore_changes[image]` を service / job 両方に設定) | 二重管理の防止。初回はプレースホルダイメージで Terraform が作成 |
 | 20 | GitHub→GCP 認証 | WIF + **SA impersonation 方式**で統一(`sa-deploy` / `sa-terraform`) | Docker login 用 access_token の取得が確実。方式表記を全文書で統一 |

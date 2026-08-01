@@ -178,7 +178,7 @@ resource "google_cloud_run_v2_service" "altdrop" {
     containers {
       image = var.image              # 初回はプレースホルダ(§10)。以降 CI が差し替え
       ports { container_port = 8787 }
-      resources { limits = { cpu = "2", memory = "4Gi" } }   # /tmp はメモリバック
+      resources { limits = { cpu = "2", memory = "2Gi" } }   # /tmp はメモリバック(zip 上限 100 MiB のため 2Gi で十分)
 
       env { name = "GCS_BUCKET",    value = "altdrop-${var.env}-sites" }
       env { name = "IAP_AUDIENCE",  value = "/projects/${var.project_number}/locations/asia-northeast1/services/altdrop" }
@@ -242,7 +242,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 | **batch 実行失敗** | `run.googleapis.com/job/completed_execution_count`(result=failed)> 0 | 期限切れ削除の唯一の防衛線(Custom-Time 不採用の代替)。**最重要** |
 | 5xx 率 | service `altdrop` の 5xx レスポンス比率 > 5%(5 分) | 障害検知(IAP 下では外形監視不可のためメトリクスベース) |
 | レイテンシ | p95 > 5s(10 分。finalize の長時間処理はパスで除外検討) | ドメインマッピングのレイテンシ劣化検知を兼ねる |
-| 通知チャネル | `google_monitoring_notification_channel`(メール or Slack webhook) | tfvars で指定 |
+| 通知チャネル | `google_monitoring_notification_channel`(**type = "slack"**、labels.channel_name は tfvars で指定、例: `#altdrop-alerts`) | **初回のみ Cloud Monitoring コンソールで Slack ワークスペース連携(OAuth)が必要**(環境プロジェクトごと)。連携完了後に Terraform でチャネル・アラートを管理 |
 
 リソース: `google_monitoring_alert_policy` ×3 + `google_monitoring_notification_channel`。
 
@@ -280,7 +280,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 1. **terraform/bootstrap をローカル state で apply**(環境ごと): `altdrop-{env}-tfstate` バケットと最低限の API を作成
 2. **ドメイン所有権確認**: Search Console でベースドメインを TXT レコードで確認 → **sa-terraform を確認済み所有者に追加**(§4.2。sa-terraform は先に手動作成するか、この手順を 4 の後に回して 2 段階 apply でもよい)
 3. `terraform/environments/{env}` の `backend.tf` を tfstate バケットに向け、`terraform init`
-4. **`terraform apply`(1 回目)**: 全リソース作成。Cloud Run service / job は**プレースホルダイメージ**(`us-docker.pkg.dev/cloudrun/container/hello`)で作成される(`ignore_changes[image]` を service / job 両方に設定済みのため、以後 Terraform はイメージに触れない)
+4. **`terraform apply`(1 回目)**: 全リソース作成。Cloud Run service / job は**プレースホルダイメージ**(`us-docker.pkg.dev/cloudrun/container/hello`)で作成される(`ignore_changes[image]` を service / job 両方に設定済みのため、以後 Terraform はイメージに触れない)。**注意**: monitoring の Slack 通知チャネルは、事前に Cloud Monitoring コンソールで Slack ワークスペース連携(OAuth、環境プロジェクトごと初回のみ)を済ませておくこと。未連携の場合はチャネル作成が失敗するため、連携後に再 apply する
 5. **DNS 登録**: domain-mapping の `resource_records` 出力(CNAME `ghs.googlehosted.com`)を DNS に登録。証明書プロビジョニング完了(マッピングのステータスが Ready)まで待つ
 6. **GitHub 設定**: Environments(dev / prd / prd-plan)に `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` を登録([cicd.md](./cicd.md) §4)
 7. **初回 deploy.yml 実行**(main へ push または手動 dispatch): server / batch イメージを build & push し、service / job のイメージを差し替え(鶏卵問題の解決 — レビュー指摘 5-4)

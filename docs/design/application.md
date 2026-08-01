@@ -127,7 +127,7 @@ apps/server/
 | `POST /api/sites` | IAP + CSRF | サイト作成 + resumable セッション開始。**`zipBytes > MAX_ZIP_BYTES` は 413** |
 | `POST /api/sites/:siteId/finalize` | IAP + CSRF | zip 検証・展開 → state=active(新規・再デプロイ共用) |
 | `POST /api/sites/:siteId/redeploy` | IAP + CSRF | **再デプロイ用 resumable セッション開始**(owner/admin のみ、`state=active` 必須)。以降は finalize まで新規と同一フロー。`zipBytes > MAX_ZIP_BYTES` は 413 |
-| `GET /api/sites?scope=mine\|all` | IAP | 一覧。`state=active` のみ表示。**`state=uploading` は scope=mine の自分の分のみ表示** |
+| `GET /api/sites?scope=mine\|all` | IAP | 一覧。`state=active` のみ表示。**`state=uploading` は scope=mine の自分の分のみ表示**。**scope=all は admin のみ(他は 403)** |
 | `PATCH /api/sites/:siteId` | IAP + CSRF | 期限延長 `{ extendDays }`(上限 now+90 日)。楽観ロック競合は 409 |
 | `DELETE /api/sites/:siteId` | IAP + CSRF | 即時削除 → 204。meta-cache を invalidate |
 | `GET /s/:siteId/*` | IAP | サイト配信(§3.6) |
@@ -191,7 +191,8 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 
 ### 3.3 認可ポリシー
 
-- 一覧は全員可(scope=all)。**延長・削除・再デプロイは owner のみ**。`ADMIN_EMAILS`(カンマ区切り env)のメンバーは全サイト操作可
+- 一覧は**自分のサイトのみ**(scope=mine)。**scope=all(全サイト一覧)は `ADMIN_EMAILS` のメンバーのみ**(他は 403)。URL を知っていれば閲覧自体は組織内の誰でも可能(IAP 内)という前提は変わらない
+- **延長・削除・再デプロイは owner のみ**。`ADMIN_EMAILS`(カンマ区切り env)のメンバーは全サイト操作可
 - 他人のサイトへの延長 / 削除 / 再デプロイは 403
 - エラーは RPC の型推論を保つため `c.json({ error: ... }, status)` 形式(`c.notFound()` は使わない)
 
@@ -306,17 +307,17 @@ export const newSiteId = customAlphabet('abcdefghijklmnopqrstuvwxyz0123456789', 
 上限値(`packages/shared/src/limits.ts` に定数化):
 
 ```ts
-export const MAX_ZIP_BYTES          = 512 * 1024 * 1024        // 512 MiB
-export const MAX_UNCOMPRESSED_BYTES = 2   * 1024 * 1024 * 1024 // 2 GiB
-export const MAX_FILE_COUNT         = 10_000
-export const MAX_SINGLE_FILE_BYTES  = 256 * 1024 * 1024        // 256 MiB
+export const MAX_ZIP_BYTES          = 100 * 1024 * 1024        // 100 MiB
+export const MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024        // 512 MiB
+export const MAX_FILE_COUNT         = 5_000
+export const MAX_SINGLE_FILE_BYTES  = 100 * 1024 * 1024        // 100 MiB
 export const MAX_ENTRY_PATH_BYTES   = 500  // GCS オブジェクト名上限 1024 バイトから prefix 分を控除
 ```
 
 finalize 内の手順:
 
 1. staging オブジェクトのサイズ検証(≤ MAX_ZIP_BYTES。超過は 413)
-2. `/tmp/{siteId}.zip` へストリームダウンロード(Cloud Run gen2 の /tmp はメモリバック → サービスは **memory 4Gi / cpu 2 / concurrency 16 / timeout 900s**。展開は**プロセス内セマフォで同時 2 件**に制限し、取得不能時は即 `503 + Retry-After`)
+2. `/tmp/{siteId}.zip` へストリームダウンロード(Cloud Run gen2 の /tmp はメモリバック → サービスは **memory 2Gi / cpu 2 / concurrency 16 / timeout 900s**(zip 100 MiB 上限のため 2Gi で十分)。展開は**プロセス内セマフォで同時 2 件**に制限し、取得不能時は即 `503 + Retry-After`)
 3. `yauzl.open`(central directory 検証 + random access。zip の性質上、純粋ストリーミング展開はしない)
 4. エントリごとの検証(**1 件でも違反したら全体 reject**):
    - パス正規化(NFC)後、絶対パス・ドライブレター・`..` セグメント・`\`・制御文字 → 拒否(**zip slip 対策**)
@@ -400,7 +401,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 | 画面 | 内容 |
 |---|---|
 | `/`(ダッシュボード) | ドロップゾーン + 「自分のサイト」一覧 |
-| `/all` | 全体のサイト一覧(scope=all) |
+| `/all` | 全サイト一覧(scope=all)。**admin(`ADMIN_EMAILS`)のみ**。非 admin にはナビゲーション非表示(API 側でも 403) |
 
 共通コンポーネント: `drop-zone`(DnD 受付)/ `upload-flow`(zip 化 → アップロード進捗 → finalize のステートマシン)/ `site-table`(URL コピー・所有者・作成日・期限・サイズ + 延長/削除/**再デプロイ(更新)**操作 — 変更系操作は owner/admin の行のみ表示。期限切れ 3 日以内を強調)。再デプロイは `upload-flow` を siteId 付きで再利用/ `confirm-dialog`。
 

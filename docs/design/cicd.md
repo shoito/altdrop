@@ -129,17 +129,31 @@ on:
 - 実行ディレクトリは `terraform/environments/{dev,prd}`(`working-directory` 指定)
 - **PR で prd plan を無条件実行しない**(WIF の attribute_condition はリポジトリ一致のみで、ブランチ → 環境の強制は GitHub Environments 側で担保するため、prd の認証情報に触れる機会自体を昇格 PR に限定する — レビュー指摘 5-2 の解決)
 
-### 1.4 claude.yml / claude-review.yml(Claude Code Action)
+### 1.4 claude.yml / claude-review.yml(Claude Code Action × AWS Bedrock)
 
-公式アクション **[anthropics/claude-code-action](https://github.com/anthropics/claude-code-action)**(v1 系)を使用。認証は `secrets.CLAUDE_CODE_OAUTH_TOKEN`(または `ANTHROPIC_API_KEY`)。
+公式アクション **[anthropics/claude-code-action](https://github.com/anthropics/claude-code-action)**(v1)を **AWS Bedrock 経由の Claude Sonnet** で利用する(`use_bedrock` input + GitHub OIDC は公式ドキュメント記載の構成)。`ANTHROPIC_API_KEY` は不要で、課金は AWS Bedrock に統合される。
+
+**AWS 側の前提(初回のみ)**:
+
+1. Bedrock で Claude モデルへのアクセスを有効化(利用リージョン。クロスリージョン推論を使う場合は対象リージョンすべて)
+2. GitHub OIDC IdP を AWS IAM に登録(Provider: `token.actions.githubusercontent.com` / Audience: `sts.amazonaws.com`)
+3. Bedrock 呼び出し権限を持つ IAM ロールを作成し、**このリポジトリ限定の trust policy** を設定 → ARN を secret `AWS_ROLE_TO_ASSUME` に登録
+4. 3P プロバイダ利用時の公式推奨に従い**カスタム GitHub App** を作成(Contents / Issues / Pull requests: Read & Write)→ `APP_ID` / `APP_PRIVATE_KEY` を secret 登録
+
+**モデル ID**: Bedrock の Claude は `anthropic.` プレフィックス付き(現行 Sonnet のベース ID は `anthropic.claude-sonnet-5`)。クロスリージョン推論プロファイルは地域プレフィックスが付く(例: `us.anthropic.claude-sonnet-*`、東京リージョンなら `apac.` 系)。**実際に使う推論プロファイル ID は Bedrock コンソールで確認して確定する**(以下では `<BEDROCK_MODEL_ID>` と表記)。
 
 ```yaml
-# claude.yml — @claude メンション対応
+# claude.yml — @claude メンション対応(Bedrock)
+name: Claude
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write        # AWS OIDC に必須
 on:
   issue_comment: { types: [created] }
   pull_request_review_comment: { types: [created] }
   issues: { types: [opened, assigned] }
-permissions: { contents: write, pull-requests: write, issues: write, id-token: write, actions: read }
 jobs:
   claude:
     if: contains(github.event.comment.body || github.event.issue.body, '@claude')
@@ -147,29 +161,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
+      - id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: ${{ vars.BEDROCK_AWS_REGION }}
       - uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app-token.outputs.token }}
+          use_bedrock: "true"
+          claude_args: '--model <BEDROCK_MODEL_ID> --max-turns 10'
+```
 
-# claude-review.yml — PR 自動レビュー
+```yaml
+# claude-review.yml — PR 自動レビュー(steps は claude.yml と同一構成 + prompt)
 on:
   pull_request: { types: [opened, ready_for_review] }
 jobs:
   review:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
+      # checkout / app-token / configure-aws-credentials は claude.yml と同じ
       - uses: anthropics/claude-code-action@v1
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ steps.app-token.outputs.token }}
+          use_bedrock: "true"
           prompt: |
             このPRをレビューしてください。観点: 認可(owner/admin)の破壊、zip 展開の安全対策(zip slip / 上限)の緩和、
             メタデータキー定義(packages/shared)との不整合、IAP 検証のバイパス、CSP sandbox の弱体化。
             重大な問題のみ指摘し、スタイルの指摘はしない。
+          claude_args: '--model <BEDROCK_MODEL_ID> --max-turns 10'
 ```
 
-- デプロイ用 WIF とは無関係(GCP には触れない)。ブランチ保護の必須チェックには含めない(参考情報の位置づけ)
+- GCP のデプロイ用 WIF とは無関係(この 2 ワークフローは GCP に触れない)
+- ブランチ保護の必須チェックには含めない(参考情報の位置づけ)
 
 ### 1.5 Renovate
 
@@ -198,9 +227,9 @@ hotfix/*  ──PR──▶ production ──back-merge PR──▶ main
 | `dev` | なし(deployment branch: main) | `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` | – |
 | `prd` | **required reviewers** + deployment branch: production | 同上(prd プロジェクトの値) | – |
 | `prd-plan` | なし(昇格 PR の plan 専用。ブランチ制限なし) | prd の `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `TERRAFORM_SA` | – |
-| (repo レベル) | – | – | `CLAUDE_CODE_OAUTH_TOKEN` |
+| (repo レベル) | – | `BEDROCK_AWS_REGION` | `AWS_ROLE_TO_ASSUME` / `APP_ID` / `APP_PRIVATE_KEY`(Claude Code Action 用 — §1.4) |
 
-WIF のため GCP のキーシークレットは一切保存しない。
+GCP は WIF、AWS は OIDC のため、クラウドの長期キーシークレットは一切保存しない。
 
 ---
 
@@ -258,6 +287,7 @@ export default defineConfig({
       STORAGE_EMULATOR_HOST: 'http://localhost:4443',
       AUTH_MODE: 'emulate',
       DEV_USER_EMAIL: 'alice@example.com',
+      ADMIN_EMAILS: 'admin@example.com',
       PUBLIC_ORIGIN: 'http://localhost:8787',
     },
   },
@@ -270,7 +300,7 @@ export default defineConfig({
 |---|---|---|
 | 1 | zip アップロード | ドロップゾーンに fixture zip を投入(`filechooser` / `DataTransfer`)→ 進捗 → 完了 → サイト URL 表示 |
 | 2 | 公開確認 | `GET /s/{siteId}/` → 200 + index.html 内容一致。`/s/{siteId}/assets/...` も 200。CSP `sandbox` ヘッダ付与を確認 |
-| 3 | 一覧 | 自分のサイトが「自分」タブに、bob 作成分(APIRequestContext + `asUser('bob@…')` で準備)が「全体」タブに出る |
+| 3 | 一覧 | alice の一覧には自分のサイトのみ表示され、bob 作成分(APIRequestContext + `asUser('bob@…')` で準備)は**出ない**。admin(`asUser('admin@example.com')`)は「全体」タブで bob の分も見える。非 admin の `scope=all` 直叩きは 403 |
 | 4 | 期限延長 | 延長操作 → 一覧の expires-at が +30 日。fake-gcs の API 直読みでメタデータも確認 |
 | 5 | 削除 | 削除 → 一覧から消える → `GET /s/{siteId}/` が **即** 404(単一インスタンス + invalidate) |
 | 6 | 認可 | bob のヘッダで alice のサイトの PATCH / DELETE → 403(UI 上も操作ボタン非表示) |
@@ -398,7 +428,8 @@ gcloud run jobs update altdrop-batch --region asia-northeast1 \
 
 ## Sources
 
-- [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) / [configuration.md](https://github.com/anthropics/claude-code-action/blob/main/docs/configuration.md) / [Claude Code GitHub Actions docs](https://code.claude.com/docs/en/github-actions)
+- [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) / [Claude Code GitHub Actions docs(Bedrock 構成の出典)](https://code.claude.com/docs/en/github-actions)
+- [aws-actions/configure-aws-credentials](https://github.com/aws-actions/configure-aws-credentials) / [actions/create-github-app-token](https://github.com/actions/create-github-app-token)
 - [Turborepo: Constructing CI(--affected)](https://turborepo.dev/docs/crafting-your-repository/constructing-ci)
 - [google-github-actions/deploy-cloudrun(v3、`job` 入力)](https://github.com/google-github-actions/deploy-cloudrun) / [google-github-actions/auth](https://github.com/google-github-actions/auth)
 - [Playwright: Web server](https://playwright.dev/docs/test-webserver)
