@@ -260,7 +260,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 | `sa-batch`(job 実行) | `roles/storage.objectAdmin` | sites バケット | 一覧 + 削除(導入時に `objectUser` へ縮小可能か検証) |
 | `sa-scheduler` | `roles/run.invoker` | job `altdrop-batch`(単位) | Scheduler からの jobs:run |
 | `sa-deploy`(CI デプロイ) | `roles/run.developer`(project)/ `roles/iam.serviceAccountUser`(sa-server・sa-batch に対して)/ `roles/artifactregistry.writer`(リポジトリ単位) | – | イメージ push + リビジョン更新のみ |
-| `sa-terraform` | `roles/run.admin`, `roles/storage.admin`, `roles/iap.admin`, `roles/iam.serviceAccountAdmin`, `roles/resourcemanager.projectIamAdmin`, `roles/cloudscheduler.admin`, `roles/artifactregistry.admin`, `roles/monitoring.admin` + tfstate バケット `roles/storage.objectAdmin` | project | terraform plan / apply |
+| `sa-terraform` | `roles/run.admin`, `roles/storage.admin`, `roles/iap.admin`, `roles/iam.serviceAccountAdmin`, `roles/resourcemanager.projectIamAdmin`, `roles/cloudscheduler.admin`, `roles/artifactregistry.admin`, `roles/monitoring.admin`, `roles/iam.workloadIdentityPoolAdmin`, `roles/serviceusage.serviceUsageAdmin` + tfstate バケット `roles/storage.objectAdmin` | project | terraform plan / apply |
 | IAP サービスエージェント | `roles/run.invoker` | service `altdrop` | IAP → Cloud Run 転送 |
 
 ### WIF(GitHub OIDC、**SA impersonation 方式**で統一)

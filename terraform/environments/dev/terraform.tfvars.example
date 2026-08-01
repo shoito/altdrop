@@ -1,0 +1,22 @@
+# Copy to terraform.tfvars and fill in the actual values.
+
+project_id     = "your-altdrop-dev-project"
+project_number = "123456789012"
+env            = "dev"
+region         = "asia-northeast1"
+
+# Public domain mapped to the service (Cloud Run domain mapping)
+domain = "altdrop-dev.example.com"
+
+# Google Workspace primary domain allowed through IAP
+workspace_domain = "example.com"
+
+# Comma-separated admin emails (ADMIN_EMAILS env var)
+admin_emails = "admin@example.com"
+
+# Slack channel for Monitoring alerts (workspace must be linked in the
+# Cloud Monitoring console first)
+slack_channel_name = "#altdrop-alerts"
+
+# GitHub repository allowed to federate via WIF
+github_repository = "your-org/altdrop"
