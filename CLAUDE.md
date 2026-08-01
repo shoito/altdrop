@@ -9,6 +9,8 @@
 - `pnpm turbo run typecheck test build [--affected]`
 - E2E: `docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test`
 - 単一パッケージ: `pnpm --filter @altdrop/server test`
+- バッチの手動実行(ジョブ名付き。`dev` にしないこと — ルートの `pnpm dev` で誤実行されるため):
+  `GCS_BUCKET=altdrop-local-sites STORAGE_EMULATOR_HOST=http://localhost:4443 pnpm --filter @altdrop/batch dev:cleanup`
 
 ## アーキテクチャ(要点)
 
