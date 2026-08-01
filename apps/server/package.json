@@ -1,0 +1,46 @@
+{
+  "name": "@altdrop/server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n hono,vite \"tsx watch --env-file-if-exists=.env.local --env-file-if-exists=../../.env.local src/server/index.ts\" \"vite\"",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "start": "node dist/index.js",
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.client.json --noEmit"
+  },
+  "dependencies": {
+    "@altdrop/shared": "workspace:*",
+    "@google-cloud/storage": "^7.16.0",
+    "@hono/node-server": "^1.14.0",
+    "@hono/zod-validator": "^0.7.0",
+    "hono": "^4.9.0",
+    "jose": "^6.0.0",
+    "mrmime": "^2.0.0",
+    "nanoid": "^5.0.7",
+    "p-limit": "^6.1.0",
+    "yauzl": "^3.1.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@tanstack/react-query": "^5.51.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/yauzl": "^2.10.3",
+    "@vitejs/plugin-react": "^5.0.0",
+    "concurrently": "^9.0.0",
+    "fflate": "^0.8.2",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "testcontainers": "^10.13.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.2",
+    "vite": "^7.0.0",
+    "vitest": "^4.1.0"
+  }
+}

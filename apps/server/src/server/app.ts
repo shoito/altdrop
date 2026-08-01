@@ -1,0 +1,79 @@
+import type { MiddlewareHandler } from 'hono'
+import { Hono } from 'hono'
+import type { JWTVerifyGetKey } from 'jose'
+import type { AppContext, AppEnv } from './context.js'
+import type { Env } from './env.js'
+import { ApiError } from './lib/errors.js'
+import { ExtractError } from './lib/extract.js'
+import { MetaCache } from './lib/meta-cache.js'
+import { Semaphore } from './lib/semaphore.js'
+import { PreconditionFailedError, type StoragePort } from './lib/storage.js'
+import { iapAuth } from './middleware/iap.js'
+import { createGcsUploadProxy } from './routes/gcs-upload.js'
+import { createServeRoutes } from './routes/serve.js'
+import { createSitesRoutes } from './routes/sites.js'
+
+// App composition (§3.1). Routes are chained so the RPC client can infer
+// AppType. The SPA static handler is attached separately in index.ts.
+
+export interface CreateAppOptions {
+  env: Env
+  storage: StoragePort
+  /** Injectable JWKS for IAP verification (tests). */
+  jwks?: JWTVerifyGetKey
+  /** Injectable clock (tests). */
+  now?: () => Date
+  /** Extraction concurrency limit; overflow returns 503. */
+  extractSemaphore?: Semaphore
+  metaCacheTtlMs?: number
+}
+
+/** Dashboard/API responses refuse framing; /s/* and /gcs-upload/* are exempt. */
+const clickjackingHeaders = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  await next()
+  const path = c.req.path
+  if (path === '/s' || path.startsWith('/s/') || path.startsWith('/gcs-upload')) return
+  c.res.headers.set('X-Frame-Options', 'DENY')
+  c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'")
+}
+
+export function createApp(options: CreateAppOptions) {
+  const ctx: AppContext = {
+    env: options.env,
+    storage: options.storage,
+    metaCache: new MetaCache(options.metaCacheTtlMs),
+    uploadSessions: new Map(),
+    extractSemaphore: options.extractSemaphore ?? new Semaphore(2),
+    jwks: options.jwks,
+    now: options.now ?? (() => new Date()),
+  }
+
+  const app = new Hono<AppEnv>()
+    // Cloud Run startup/liveness probe only — registered before iapAuth.
+    .get('/healthz', (c) => c.json({ ok: true }))
+    .use('*', clickjackingHeaders())
+    .use('*', iapAuth({ env: ctx.env, jwks: ctx.jwks }))
+    .route('/s', createServeRoutes(ctx))
+    .route('/gcs-upload', createGcsUploadProxy(ctx))
+    .route('/api', createSitesRoutes(ctx))
+    .onError((err, c) => {
+      if (err instanceof ApiError) {
+        if (err.retryAfterSeconds !== undefined) {
+          c.header('Retry-After', String(err.retryAfterSeconds))
+        }
+        return c.json({ error: err.code }, err.status)
+      }
+      if (err instanceof ExtractError) {
+        return c.json({ error: err.code }, err.status)
+      }
+      if (err instanceof PreconditionFailedError) {
+        return c.json({ error: 'conflict' }, 409)
+      }
+      console.error(err)
+      return c.json({ error: 'internal' }, 500)
+    })
+
+  return app
+}
+
+export type AppType = ReturnType<typeof createApp>
