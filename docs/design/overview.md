@@ -2,7 +2,7 @@
 
 最終更新: 2026-08-01 / ステータス: 承認済み設計
 
-社内向け Cloudflare Drop 代替 — 静的サイト即席ホスティング。本ドキュメントは全体像を示す。詳細は以下を参照。
+組織内向け Cloudflare Drop 代替 — 静的サイト即席ホスティング。本ドキュメントは全体像を示す。詳細は以下を参照。
 
 - [application.md](./application.md) — アプリケーション設計(モノレポ / server / batch / ローカル開発 / テスト)
 - [infrastructure.md](./infrastructure.md) — インフラ設計(Terraform / IAP / ドメインマッピング / GCS / 監視)
@@ -12,7 +12,7 @@
 
 ## 1. 目的
 
-- フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop-sites.<domain>/s/{siteId}/` で即座に社内公開される(ダッシュボードは `https://altdrop.<domain>`。配信を別オリジンにする理由は application.md §8)
+- フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop-sites.<domain>/s/{siteId}/` で即座に組織内公開される(ダッシュボードは `https://altdrop.<domain>`。配信を別オリジンにする理由は application.md §8)
 - ダッシュボードで一覧(**自分のサイトのみ**。全サイト一覧は `ADMIN_EMAILS` の管理者のみ)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
@@ -29,7 +29,7 @@
 
 | リスク | 内容 | 対応 |
 |---|---|---|
-| Preview ステータス | 公式ドキュメントが「本番ワークロードには非推奨」と明記。GA 時期未定 | 社内ツールであり許容。問題発生時のフォールバックを設計に組み込む(下記) |
+| Preview ステータス | 公式ドキュメントが「本番ワークロードには非推奨」と明記。GA 時期未定 | 組織内ツールであり許容。問題発生時のフォールバックを設計に組み込む(下記) |
 | レイテンシ | 一部リージョン(**asia-northeast1 を含む**)で高レイテンシの報告あり | bootstrap 手順に「マッピングドメイン経由での応答性能確認」を含める |
 | 直接 IAP との併用 | ドメインマッピング + Cloud Run 直接 IAP の組合せは公式に検証記述がない | bootstrap 手順に「**マッピングドメイン経由で IAP サインインが完走することの検証**」ステップを必須で含める(infrastructure.md §9) |
 
@@ -48,7 +48,7 @@
 | 5 | 認証 | 全体 IAP(Google Workspace)。**Cloud Run 直接 IAP(`iap_enabled = true`、2026-03 GA)** | 追加コストなし・`run.app` 直接 URL も自動保護・OAuth クライアント管理が完全に不要(Google 管理クライアントが組織内限定を仕様として保証) |
 | 6 | IAP JWT の aud | `/projects/{PROJECT_NUMBER}/locations/asia-northeast1/services/altdrop`(**Cloud Run 直接 IAP 形式**。LB 経由の backendServices 形式ではない)。Terraform が組み立てて env `IAP_AUDIENCE` で注入 | 構成に依存する値をアプリから隔離。形式は公式ドキュメントで検証済み |
 | 7 | 認可判断 | IAP JWT(`x-goog-iap-jwt-assertion`)の検証結果のみを使用。`x-goog-authenticated-user-email` は参考情報 | 後者は構成によっては偽装リスクがあるため |
-| 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 社内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
+| 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 組織内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
 | 9 | メタデータキー | kebab-case の 8 キー(`owner`, `created-at`, `expires-at`, `title`, `size-bytes`, `file-count`, `state`, `schema-version`)。定義は `packages/shared/src/meta-keys.ts` のみ | キー名の不一致は直接バグを生むため、単一の真実に集約 |
 | 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
 | 10a | 一覧の可視範囲 | **一覧は自分のサイトのみ**。scope=all(全サイト一覧)は `ADMIN_EMAILS` のみ。URL を知っていれば閲覧は組織内の誰でも可(IAP 内) | 「誰が何を公開中か」の一覧公開はプライバシー配慮で管理者限定に(ユーザー決定) |
@@ -74,7 +74,7 @@
 
 ```mermaid
 flowchart LR
-  subgraph User["社内ユーザー(ブラウザ)"]
+  subgraph User["組織内ユーザー(ブラウザ)"]
     SPA["ダッシュボード SPA<br/>(Vite + React)"]
   end
 
@@ -111,7 +111,7 @@ flowchart LR
 
 ## 6. コスト概算(月額、dev + prd 合計、asia-northeast1)
 
-前提: 社内利用(〜100 人)、サイト 100 件・計 50GB/環境、転送 10GB/月、min_instances=0(コールドスタート数秒を許容)。
+前提: 組織内利用(〜100 人)、サイト 100 件・計 50GB/環境、転送 10GB/月、min_instances=0(コールドスタート数秒を許容)。
 
 | 項目 | dev | prd | 備考 |
 |---|---|---|---|
@@ -136,8 +136,8 @@ flowchart LR
 | **sa-e2e / IAP プログラマティックアクセス / デプロイ後 ID トークンスモーク** | Google 管理 OAuth クライアントではプログラマティック認証が公式に不可(レビュー指摘 1-1 で検証済み)。デプロイ検証はリビジョン Ready 待ち + Monitoring で代替 |
 | **Cloud CDN** | IAP 保護対象との併用不可(キャッシュヒットが認証をバイパス) |
 | **署名付き URL(V4)アップロード** | ブラウザ再開制御が粗く、ローカル(fake-gcs-server)との相性が悪い。サーバー起点 resumable セッション方式を採用 |
-| **カナリア / 段階的リリース** | 社内ツールかつ dev 環境での事前検証があるため即時 100% 切替。障害影響が大きくなったら再検討 |
-| **サイト同士の相互干渉** | 全サイトが配信オリジンを共有するため、サイト A の JS はサイト B のコンテンツ / storage にアクセスできる。全社員が全サイトを URL で閲覧できる前提のため実害小と判断(application.md §8)。完全隔離が必要になったらワイルドカード方式へ移行 |
+| **カナリア / 段階的リリース** | 組織内ツールかつ dev 環境での事前検証があるため即時 100% 切替。障害影響が大きくなったら再検討 |
+| **サイト同士の相互干渉** | 全サイトが配信オリジンを共有するため、サイト A の JS はサイト B のコンテンツ / storage にアクセスできる。組織内の全員が全サイトを URL で閲覧できる前提のため実害小と判断(application.md §8)。完全隔離が必要になったらワイルドカード方式へ移行 |
 | **IAP 保護下の外形監視(uptime check)** | プログラマティックアクセス不可と同根で実現不能。ログ / メトリクスベース監視で代替 |
 
 ---

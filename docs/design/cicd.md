@@ -50,7 +50,7 @@ jobs:
       - run: docker compose -f compose.e2e.yaml up -d --wait   # fake-gcs-server のみ
       - run: pnpm turbo run build --filter=@altdrop/server
       - run: pnpm --filter @altdrop/e2e exec playwright install --with-deps chromium
-      - run: pnpm --filter @altdrop/e2e test
+      - run: pnpm --filter @altdrop/e2e test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: e2e/playwright-report/ }
@@ -311,7 +311,7 @@ export default defineConfig({
 
 シナリオ 7 の詳細な攻撃パターン網羅は unit テスト側の責務(application.md §11)。E2E は「拒否がユーザーに伝わる」薄い確認に留める。
 
-ローカル実行: `docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test`(カスタムコマンド `/e2e` に集約)。
+ローカル実行: `docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test:e2e`(カスタムコマンド `/e2e` に集約)。
 
 ---
 
@@ -321,12 +321,12 @@ export default defineConfig({
 
 ```markdown
 # altdrop
-社内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。pnpm + turbo モノレポ、単一 Cloud Run サービス。
+組織内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。pnpm + turbo モノレポ、単一 Cloud Run サービス。
 
 ## コマンド
 - pnpm install / pnpm dev(Vite :5173 + Hono :8787。事前に `docker compose up -d gcs`)
 - pnpm turbo run lint typecheck test build [--affected]
-- E2E: docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test
+- E2E: docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test:e2e
 - 単一パッケージ: pnpm --filter @altdrop/server test
 
 ## アーキテクチャ(要点)
@@ -424,7 +424,7 @@ gcloud run jobs update altdrop-batch --region asia-northeast1 \
 
 イメージは commit SHA タグで Artifact Registry に 90 日保持(cleanup policy — infrastructure.md §3)。
 
-段階的リリース(カナリア)は不採用: 社内ツールかつ dev での事前検証があるため即時 100% 切替(障害影響が大きくなったら再検討)。
+段階的リリース(カナリア)は不採用: 組織内ツールかつ dev での事前検証があるため即時 100% 切替(障害影響が大きくなったら再検討)。
 
 ---
 

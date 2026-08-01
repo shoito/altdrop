@@ -125,6 +125,7 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
 }
 
 export function createSitesRoutes(ctx: AppContext) {
+  const sitesOrigin = ctx.env.SITES_ORIGIN
   return new Hono<AppEnv>()
     .use('*', csrfGuard())
     .get('/healthz', (c) => c.json({ ok: true }))
@@ -179,7 +180,7 @@ export function createSitesRoutes(ctx: AppContext) {
           return meta.state === 'active' || meta.state === 'uploading'
         })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-        .map((meta) => toSummary(meta, ctx.env.SITES_ORIGIN))
+        .map((meta) => toSummary(meta, sitesOrigin))
       return c.json({ sites })
     })
     .post('/sites/:siteId/redeploy', zValidator('json', redeploySchema), async (c) => {
@@ -207,7 +208,7 @@ export function createSitesRoutes(ctx: AppContext) {
       await updateMeta(ctx.storage, updated, metageneration)
       ctx.metaCache.invalidate(siteId)
       audit('site.extend', { siteId, userEmail, newExpiresAt })
-      return c.json({ site: toSummary(updated, ctx.env.SITES_ORIGIN) })
+      return c.json({ site: toSummary(updated, sitesOrigin) })
     })
     .delete('/sites/:siteId', async (c) => {
       const siteId = c.req.param('siteId')

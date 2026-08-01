@@ -18,7 +18,13 @@ export const PUBLIC_ORIGIN = 'http://localhost:8787'
 export const SITES_ORIGIN = 'http://localhost:8788'
 
 /** Host header that routes a request to the site-serving origin (§8). */
-export const sitesHostHeader = (): Record<string, string> => ({ host: 'localhost:8788' })
+export const sitesHostHeader = (): Record<string, string> => ({ host: new URL(SITES_ORIGIN).host })
+
+/** Headers for a request served by the site-serving origin (§8). */
+export const asSiteUser = (email = OWNER): Record<string, string> => ({
+  ...asUser(email, false),
+  ...sitesHostHeader(),
+})
 
 export function emulateEnv(overrides: Record<string, string> = {}): Env {
   return parseEnv({

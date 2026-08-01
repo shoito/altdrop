@@ -7,6 +7,7 @@ import { Semaphore } from '../../src/server/lib/semaphore.js'
 import { PreconditionFailedError } from '../../src/server/lib/storage.js'
 import {
   ADMIN,
+  asSiteUser,
   asUser,
   DAY,
   jsonHeaders,
@@ -18,11 +19,9 @@ import {
   SITES_ORIGIN,
   seedSite,
   sid,
-  sitesHostHeader,
 } from '../helpers/app.js'
 
 /** Serve requests must arrive on the site-serving origin (§8). */
-const serveHeaders = (email: string) => ({ ...asUser(email, false), ...sitesHostHeader() })
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -229,7 +228,7 @@ describe('DELETE /api/sites/:siteId', () => {
       { 'index.html': '<p>hi</p>' },
     )
     // Warm the serve cache first.
-    const before = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
+    const before = await app.request(`/s/${meta.siteId}/`, { headers: asSiteUser(OWNER) })
     expect(before.status).toBe(200)
 
     const res = await app.request(`/api/sites/${meta.siteId}`, {
@@ -240,7 +239,7 @@ describe('DELETE /api/sites/:siteId', () => {
     expect(await storage.getInfo(metaObjectName(meta.siteId))).toBeNull()
     expect(await storage.list(`sites/${meta.siteId}/`)).toEqual([])
 
-    const after = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
+    const after = await app.request(`/s/${meta.siteId}/`, { headers: asSiteUser(OWNER) })
     expect(after.status).toBe(404)
 
     const audit = logSpy.mock.calls
@@ -463,7 +462,7 @@ describe('redeploy flow', () => {
     expect(new TextDecoder().decode(index ?? new Uint8Array())).toBe('old')
     expect(await storage.read(`sites/${meta.siteId}/keep.css`)).not.toBeNull()
     // Serving still works.
-    const serve = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
+    const serve = await app.request(`/s/${meta.siteId}/`, { headers: asSiteUser(OWNER) })
     expect(serve.status).toBe(200)
   })
 })
@@ -477,23 +476,5 @@ describe('/gcs-upload proxy registration', () => {
       body: 'x',
     })
     expect(res.status).toBe(404)
-  })
-})
-
-describe('security headers', () => {
-  it('adds clickjacking protection to API responses but not /s/*', async () => {
-    const { app, storage } = makeApp()
-    const meta = await seedSite(
-      storage,
-      { siteId: sid('frame'), owner: OWNER },
-      { 'index.html': 'x' },
-    )
-    const api = await app.request('/api/me', { headers: asUser(OWNER, false) })
-    expect(api.headers.get('x-frame-options')).toBe('DENY')
-    expect(api.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
-
-    const site = await app.request(`/s/${meta.siteId}/`, { headers: serveHeaders(OWNER) })
-    expect(site.headers.get('x-frame-options')).toBeNull()
-    expect(site.headers.get('content-security-policy')).toBeNull()
   })
 })

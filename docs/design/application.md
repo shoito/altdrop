@@ -72,7 +72,7 @@ packages:
 }
 ```
 
-- `packages/shared`: `exports` は `./src/*.ts` を直接指す internal package 方式(ビルド不要)
+- `packages/shared`: `exports` は `./dist/*.js` + `./dist/*.d.ts`(`tsc` でビルド。turbo の `^build` で server / batch / e2e より先に走る)
 - 依存方向: `server → shared`、`batch → shared`、`e2e → shared`(fixture・定数参照)。循環依存禁止
 
 ### apps/server の内部構成
@@ -111,7 +111,7 @@ apps/server/
     └── public/                # vite build 出力(SPA)
 ```
 
-ビルド: `build` スクリプト = サーバー(tsc → `dist/`)+ `vite build`(→ `dist/public`)。開発時は `pnpm dev` = Vite dev server(:5173、プロキシ)+ Hono(tsx watch、:8787)の並行起動。
+ビルド: `build` スクリプト = サーバー(tsc → `dist/`)+ `vite build`(→ `dist/public`)。開発時は `pnpm dev` = Vite dev server(:5173、プロキシ)+ Hono(tsx watch、:8787 ダッシュボード / :8788 サイト配信)の並行起動。
 
 ---
 
@@ -121,9 +121,9 @@ apps/server/
 
 | ルート | 認証 | 用途 |
 |---|---|---|
-| `GET /healthz` | なし(iapAuth より前に登録) | **Cloud Run startup/liveness probe 専用**(プローブは ingress 非経由のため IAP の影響を受けない)。外部からの死活確認には使わない |
+| `GET /healthz` | なし(originRouting / iapAuth より前に登録) | **Cloud Run startup/liveness probe 専用**。両オリジンで応答する。外部からの死活確認には使わない |
 | `GET /api/healthz` | IAP | アプリレベルの死活確認(GET のため CSRF ガード非該当) |
-| `GET /api/me` | IAP | IAP 検証済み email 返却 `{ email }` |
+| `GET /api/me` | IAP | IAP 検証済み email と管理者判定 `{ email, isAdmin }`(SPA の全サイトタブ表示に使う) |
 | `POST /api/sites` | IAP + CSRF | サイト作成 + resumable セッション開始。**`zipBytes > MAX_ZIP_BYTES` は 413** |
 | `POST /api/sites/:siteId/finalize` | IAP + CSRF | zip 検証・展開 → state=active(新規・再デプロイ共用) |
 | `POST /api/sites/:siteId/redeploy` | IAP + CSRF | **再デプロイ用 resumable セッション開始**(owner/admin のみ、`state=active` 必須)。以降は finalize まで新規と同一フロー。`zipBytes > MAX_ZIP_BYTES` は 413 |
@@ -138,7 +138,9 @@ apps/server/
 
 ```ts
 const app = new Hono()
-  .get('/healthz', (c) => c.json({ ok: true }))   // probe 専用。iapAuth より前
+  .get('/healthz', (c) => c.json({ ok: true }))   // probe 専用。以降のミドルウェアより前
+  .use('*', clickjackingHeaders())                 // ダッシュボード応答に XFO / frame-ancestors
+  .use('*', originRouting(env))                    // Host によるオリジン振り分け(§8)
   .use('*', iapAuth())
   .route('/s', serveRoutes)                        // 配信(型公開不要)
   .route('/gcs-upload', gcsUploadProxy)            // emulate 時のみ有効なプロキシ
@@ -355,7 +357,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
    - meta-cache invalidate + 監査ログ `site.redeploy`
 
 仕様として明記する割り切り:
-- 差し替え中は新旧ファイルが一時的に混在しうる(上書き → stale 削除の順)。社内プレビュー用途では許容
+- 差し替え中は新旧ファイルが一時的に混在しうる(上書き → stale 削除の順)。組織内プレビュー用途では許容
 - アセットの `Cache-Control: private, max-age=300` により、再デプロイ直後は最大 5 分ブラウザキャッシュの旧アセットが使われうる(html は no-cache のため次回アクセスで新版に収束)
 - 同一サイトへの並行再デプロイは guard しない(最後の finalize の meta 更新が勝つ。owner/admin 限定のため実害は低い)。中断された再デプロイは staging の age=1d ライフサイクルで自然回収され、サイトは旧内容のまま残る
 
@@ -477,7 +479,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 アップロードされたサイトの JS は配信オリジンで動くため、ダッシュボード / API に対しては**クロスオリジン**になる。API は CORS 応答を一切返さないので、cookie 付きであってもレスポンスを読めない。加えて変更系 API は独自ヘッダ **`x-altdrop-requested: 1`** を必須とし(プリフライトが通らない)、IAP cookie は HttpOnly のため JS から読めない。
 
-**受け入れるリスク**: サイト同士は同一オリジンを共有するため、サイト A の JS はサイト B のコンテンツを読める / storage を汚せる。全社員が全サイトを URL で閲覧できる前提の社内ツールであり、実害は小さいと判断した。サイトごとの完全隔離が必要になったら、`{siteId}.<sites-domain>` のワイルドカード方式(ワイルドカード証明書 + ALB)へ移行する。
+**受け入れるリスク**: サイト同士は同一オリジンを共有するため、サイト A の JS はサイト B のコンテンツを読める / storage を汚せる。組織内の全員が全サイトを URL で閲覧できる前提の組織内ツールであり、実害は小さいと判断した。サイトごとの完全隔離が必要になったら、`{siteId}.<sites-domain>` のワイルドカード方式(ワイルドカード証明書 + ALB)へ移行する。
 
 ### ヘッダ
 
@@ -497,7 +499,7 @@ services:
     build:
       context: .
       dockerfile: apps/server/Dockerfile
-    ports: ["8787:8787"]
+    ports: ["8787:8787", "8788:8788"]   # 8787=ダッシュボード / 8788=サイト配信
     environment:
       PORT: "8787"
       GCS_BUCKET: altdrop-local-sites
@@ -505,6 +507,8 @@ services:
       AUTH_MODE: emulate
       DEV_USER_EMAIL: dev@example.com
       PUBLIC_ORIGIN: http://localhost:8787
+      SITES_ORIGIN: http://localhost:8788
+      SITES_PORT: "8788"
     depends_on: [gcs]
   gcs:
     image: fsouza/fake-gcs-server:latest
@@ -524,10 +528,11 @@ services:
 ```
 docker compose up -d gcs      # fake-gcs-server コンテナのみ
 pnpm install
-pnpm dev                      # Vite dev server(:5173、/api・/s・/gcs-upload を :8787 へプロキシ)+ Hono(tsx watch :8787)
+pnpm dev                      # Vite dev server(:5173、/api・/s・/gcs-upload を :8787 へプロキシ)
+                              # + Hono(tsx watch。:8787 ダッシュボード / :8788 サイト配信)
 ```
 
-このとき server 側 env は `.env.local`: `STORAGE_EMULATOR_HOST=http://localhost:4443`(ホストから見たエミュレータ)、他は compose と同値。
+このとき server 側 env は `.env.local`(`.env.example` をコピー): `STORAGE_EMULATOR_HOST=http://localhost:4443`(ホストから見たエミュレータ)、他は compose と同値。`SITES_ORIGIN` 未設定は起動時エラー、`SITES_PORT` 未設定だと :8788 が listen されず公開サイトを開けない。
 
 - エミュレータ指定は **`STORAGE_EMULATOR_HOST` に統一**(@google-cloud/storage が自動認識。独自 env 名は使わない)
 - 複数ユーザー確認は `x-dev-user` ヘッダをブラウザ拡張等で付与(E2E は Playwright の `extraHTTPHeaders`)
@@ -546,7 +551,7 @@ pnpm dev                      # Vite dev server(:5173、/api・/s・/gcs-upload 
 | `ADMIN_EMAILS` | ✓ | – | カンマ区切り。全サイト操作可 |
 | `PUBLIC_ORIGIN` | ✓ | – | ダッシュボードのオリジン。resumable セッションの `origin` 指定・Host 判定 |
 | `SITES_ORIGIN` | ✓ | – | サイト配信オリジン。`SiteSummary.url` の組み立て・Host 判定 |
-| `SITES_PORT` | ローカル / E2E のみ | – | 配信オリジン用の追加 listen ポート(本番は単一ポート + Host 判定) |
+| `SITES_PORT` | ローカル / E2E のみ | – | 配信オリジン用の追加 listen ポート(本番は単一ポート + Host 判定)。**`NODE_ENV=production` での指定は起動時エラー** |
 
 ---
 

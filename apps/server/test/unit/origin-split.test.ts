@@ -1,19 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import {
-  asUser,
-  makeApp,
-  OWNER,
-  SITES_ORIGIN,
-  seedSite,
-  sid,
-  sitesHostHeader,
-} from '../helpers/app.js'
+import { asSiteUser, asUser, makeApp, OWNER, SITES_ORIGIN, seedSite, sid } from '../helpers/app.js'
 
 // Host-based origin split (§8): the dashboard origin never serves uploaded
 // content, and the serving origin exposes nothing but /s/*.
 
-const dashboardHeaders = { ...asUser(OWNER, false) }
-const sitesHeaders = { ...asUser(OWNER, false), ...sitesHostHeader() }
+const dashboardHeaders = asUser(OWNER, false)
+const sitesHeaders = asSiteUser()
 
 describe('origin split by Host header', () => {
   it('serves /s/* on the site-serving origin', async () => {

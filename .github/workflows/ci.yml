@@ -40,7 +40,7 @@ jobs:
       # so they run here instead of the check job
       - run: pnpm turbo run test:integration
       - run: pnpm --filter @altdrop/e2e exec playwright install --with-deps chromium
-      - run: pnpm --filter @altdrop/e2e test
+      - run: pnpm --filter @altdrop/e2e test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

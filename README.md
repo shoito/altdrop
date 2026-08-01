@@ -1,8 +1,8 @@
 # altdrop
 
-社内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。
+組織内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。
 
-フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に社内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
+フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に組織内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
 
 ## アーキテクチャ
 
@@ -10,7 +10,7 @@ pnpm + turbo モノレポ、単一 Cloud Run サービス構成。DB はなく�
 
 ```mermaid
 flowchart LR
-  subgraph User["社内ユーザー(ブラウザ)"]
+  subgraph User["組織内ユーザー(ブラウザ)"]
     SPA["ダッシュボード SPA<br/>(Vite + React)"]
   end
 
@@ -47,7 +47,7 @@ docker compose up -d gcs   # fake-gcs-server のみ起動
 pnpm dev                   # Vite dev server (:5173) + Hono (:8787 ダッシュボード / :8788 サイト配信)
 ```
 
-`.env.example` を `.env.local` にコピーしておくこと(`SITES_ORIGIN` / `SITES_PORT` が未設定だと server は起動時にエラーになる)。
+`.env.example` を `.env.local` にコピーしておくこと(`SITES_ORIGIN` 未設定は起動時エラー。`SITES_PORT` 未設定だと :8788 が listen されず、公開したサイトを開けない)。
 
 http://localhost:5173 でダッシュボードが開く。認証は `AUTH_MODE=emulate`(`x-dev-user` ヘッダ)でエミュレートされる。
 
@@ -69,7 +69,7 @@ fake-gcs-server + ビルド済み server(Playwright の webServer が起動)で�
 ```bash
 docker compose -f compose.e2e.yaml up -d
 pnpm turbo run build --filter=@altdrop/server
-pnpm --filter @altdrop/e2e test
+pnpm --filter @altdrop/e2e test:e2e
 ```
 
 Claude Code では `/e2e [grep]` に集約されている。

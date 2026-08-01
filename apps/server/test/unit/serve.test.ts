@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { asUser, DAY, makeApp, NOW, OWNER, seedSite, sid, sitesHostHeader } from '../helpers/app.js'
+import { asSiteUser, DAY, makeApp, NOW, seedSite, sid } from '../helpers/app.js'
 
 // Requests carry the site-serving Host header: /s/* is only served there (§8).
 const get = (app: ReturnType<typeof makeApp>['app'], path: string, headers = {}) =>
-  app.request(path, { headers: { ...asUser(OWNER, false), ...sitesHostHeader(), ...headers } })
+  app.request(path, { headers: { ...asSiteUser(), ...headers } })
 
 describe('GET /s/:siteId/*', () => {
   it('serves index.html for the site root with the full header set', async () => {

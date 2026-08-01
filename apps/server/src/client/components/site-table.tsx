@@ -77,7 +77,6 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
           </thead>
           <tbody>
             {sites.map((site) => {
-              const url = site.url
               const uploading = site.state === 'uploading'
               return (
                 <tr key={site.siteId}>
@@ -89,10 +88,13 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
                       <span className="muted">-</span>
                     ) : (
                       <>
-                        <a href={url} target="_blank" rel="noreferrer">
+                        <a href={site.url} target="_blank" rel="noreferrer">
                           開く
                         </a>{' '}
-                        <button type="button" onClick={() => navigator.clipboard.writeText(url)}>
+                        <button
+                          type="button"
+                          onClick={() => navigator.clipboard.writeText(site.url)}
+                        >
                           コピー
                         </button>
                       </>

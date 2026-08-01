@@ -18,8 +18,8 @@ E2E テストを実行してください。
    ```
 3. E2E を実行する。引数があれば `--grep` で絞り込む:
    ```
-   pnpm --filter @altdrop/e2e test              # 全件
-   pnpm --filter @altdrop/e2e test -- --grep "<引数>"   # 絞り込み
+   pnpm --filter @altdrop/e2e test:e2e              # 全件
+   pnpm --filter @altdrop/e2e test:e2e -- --grep "<引数>"   # 絞り込み
    ```
 4. 失敗した場合:
    - trace は `e2e/test-results/`、HTML レポートは `e2e/playwright-report/` にある

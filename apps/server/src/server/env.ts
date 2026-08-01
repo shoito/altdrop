@@ -13,7 +13,9 @@ const rawEnvSchema = z.object({
   DEV_USER_EMAIL: z.string().default('dev@example.com'),
   ADMIN_EMAILS: z.string().default(''),
   PUBLIC_ORIGIN: z.string().min(1),
-  SITES_ORIGIN: z.string().min(1),
+  SITES_ORIGIN: z.url(
+    'SITES_ORIGIN must be an absolute URL, e.g. https://altdrop-sites.example.com',
+  ),
   SITES_PORT: z.coerce.number().int().positive().optional(),
 })
 
@@ -32,12 +34,10 @@ export function parseEnv(raw: Record<string, string | undefined>): Env {
   if (parsed.AUTH_MODE === 'iap' && !parsed.IAP_AUDIENCE) {
     throw new Error('IAP_AUDIENCE is required when AUTH_MODE=iap')
   }
-  let sitesUrl: URL
-  try {
-    sitesUrl = new URL(parsed.SITES_ORIGIN)
-  } catch {
-    throw new Error('SITES_ORIGIN must be an absolute URL, e.g. https://altdrop-sites.example.com')
+  if (parsed.NODE_ENV === 'production' && parsed.SITES_PORT !== undefined) {
+    throw new Error('SITES_PORT is local/E2E only and is forbidden when NODE_ENV=production')
   }
+  const sitesUrl = new URL(parsed.SITES_ORIGIN)
   return {
     ...parsed,
     SITES_ORIGIN: sitesUrl.origin,

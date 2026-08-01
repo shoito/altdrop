@@ -1,13 +1,13 @@
 # altdrop
 
-社内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。pnpm + turbo モノレポ、単一 Cloud Run サービス。
+組織内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。pnpm + turbo モノレポ、単一 Cloud Run サービス。
 
 ## コマンド
 
-- `pnpm install` / `pnpm dev`(Vite :5173 + Hono :8787。事前に `docker compose up -d gcs`)
+- `pnpm install` / `pnpm dev`(Vite :5173 + Hono :8787 ダッシュボード / :8788 サイト配信。事前に `docker compose up -d gcs` と `.env.example` → `.env.local`)
 - lint / format はルートの biome: `pnpm lint` / `pnpm format`(turbo に lint タスクはない)
 - `pnpm turbo run typecheck test build [--affected]`
-- E2E: `docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test`
+- E2E: `docker compose -f compose.e2e.yaml up -d && pnpm turbo run build --filter=@altdrop/server && pnpm --filter @altdrop/e2e test:e2e`
 - 単一パッケージ: `pnpm --filter @altdrop/server test`
 - バッチの手動実行(ジョブ名付き。`dev` にしないこと — ルートの `pnpm dev` で誤実行されるため):
   `GCS_BUCKET=altdrop-local-sites STORAGE_EMULATOR_HOST=http://localhost:4443 pnpm --filter @altdrop/batch dev:cleanup`
@@ -20,7 +20,7 @@
 - `apps/server` = Hono + Vite React SPA 同居(:8787)。`/api`(RPC)・`/s/{siteId}/*`(配信)・SPA
 - 認証は IAP(Cloud Run 直接統合)。`AUTH_MODE=emulate` + `x-dev-user` はローカル/E2E 専用
   (`NODE_ENV=production` では起動エラー)。認可判断は JWT 検証結果のみ
-- siteId は `^[a-z0-9]{20}$`。`/s/*` 応答は CSP sandbox(allow-same-origin 禁止)
+- siteId は `^[a-z0-9]{20}$`。`/s/*` は SITES_ORIGIN の Host でのみ配信(ダッシュボードオリジンでは 308)。CSP sandbox は使わない — 隔離は配信オリジン分離で担保(application.md §8)
 - `apps/batch`: 期限切れサイトの日次削除(Cloud Run Jobs + Scheduler)
 
 ## 規約

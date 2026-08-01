@@ -1,7 +1,6 @@
 import { DEV_USER_HEADER } from '@altdrop/shared/schemas'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { parseEnv } from '../../src/server/env.js'
 import { emulateEnv, makeApp, OWNER } from '../helpers/app.js'
 
 // Real ES256 JWT verification path using a locally generated key pair
@@ -31,13 +30,7 @@ async function sign(opts: { email?: string; audience?: string; issuer?: string }
 }
 
 function iapApp() {
-  const env = parseEnv({
-    GCS_BUCKET: 'altdrop-test-sites',
-    PUBLIC_ORIGIN: 'http://localhost:8787',
-    SITES_ORIGIN: 'http://localhost:8788',
-    AUTH_MODE: 'iap',
-    IAP_AUDIENCE: AUDIENCE,
-  })
+  const env = emulateEnv({ AUTH_MODE: 'iap', IAP_AUDIENCE: AUDIENCE })
   return makeApp({ env, jwks }).app
 }
 

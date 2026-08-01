@@ -8,13 +8,13 @@ import { createApp } from '../../src/server/app.js'
 import { GcsStorage } from '../../src/server/lib/gcs-storage.js'
 import { PreconditionFailedError } from '../../src/server/lib/storage.js'
 import {
+  asSiteUser,
   asUser,
   emulateEnv,
   jsonHeaders,
   makeZipBuffer,
   OWNER,
   SITES_ORIGIN,
-  sitesHostHeader,
 } from '../helpers/app.js'
 
 // End-to-end against a real fake-gcs-server (testcontainers). Skipped when
@@ -169,7 +169,7 @@ describe.skipIf(!hasDocker)('fake-gcs-server integration', () => {
 
     // Serve through the app on the site-serving origin (single top dir stripped).
     const served = await app.request(`/s/${siteId}/`, {
-      headers: { ...asUser(OWNER, false), ...sitesHostHeader() },
+      headers: asSiteUser(OWNER),
     })
     expect(served.status).toBe(200)
     expect(await served.text()).toBe('<h1>integration</h1>')

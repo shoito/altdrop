@@ -52,8 +52,11 @@ const originRouting =
       return next()
     }
     if (sitePath) {
-      const url = new URL(c.req.url)
-      return c.redirect(`${env.SITES_ORIGIN}${url.pathname}${url.search}`, 308)
+      // Preserve the query string without parsing the whole URL: '?' cannot
+      // appear in the scheme, host, or path.
+      const q = c.req.url.indexOf('?')
+      const search = q === -1 ? '' : c.req.url.slice(q)
+      return c.redirect(`${env.SITES_ORIGIN}${c.req.path}${search}`, 308)
     }
     return next()
   }
@@ -70,7 +73,8 @@ export function createApp(options: CreateAppOptions) {
   }
 
   const app = new Hono<AppEnv>()
-    // Cloud Run startup/liveness probe only — registered before iapAuth.
+    // Cloud Run startup/liveness probe. Registered before clickjackingHeaders,
+    // originRouting and iapAuth so it answers on both origins without auth.
     .get('/healthz', (c) => c.json({ ok: true }))
     .use('*', clickjackingHeaders())
     .use('*', originRouting(ctx.env))

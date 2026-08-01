@@ -26,6 +26,21 @@ describe('parseEnv', () => {
     expect(env.AUTH_MODE).toBe('emulate')
   })
 
+  it('rejects SITES_PORT in production (local/E2E only)', () => {
+    expect(() =>
+      parseEnv({
+        ...base,
+        IAP_AUDIENCE: '/projects/1/x',
+        SITES_PORT: '8788',
+        NODE_ENV: 'production',
+      }),
+    ).toThrow(/SITES_PORT/)
+  })
+
+  it('allows SITES_PORT outside production', () => {
+    expect(parseEnv({ ...base, AUTH_MODE: 'emulate', SITES_PORT: '8788' }).SITES_PORT).toBe(8788)
+  })
+
   it('parses ADMIN_EMAILS into a normalized list', () => {
     const env = parseEnv({
       ...base,

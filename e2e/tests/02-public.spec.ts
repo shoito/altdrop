@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { deploySite, SITES_URL } from '../helpers/api.js'
+import { BASE_URL, deploySite, SITES_URL } from '../helpers/api.js'
 import { assetCss, indexHtml, makeSiteZip, uniqueMarker } from '../helpers/fixtures.js'
 
 // Scenario 2: published content is served from the dedicated serving origin
@@ -38,7 +38,7 @@ test('the dashboard origin redirects /s/* to the serving origin', async ({ reque
   expect(spa.status()).toBe(404)
 
   // /healthz answers on both origins (Cloud Run probes).
-  for (const origin of ['http://localhost:8787', SITES_URL]) {
+  for (const origin of [BASE_URL, SITES_URL]) {
     const health = await request.get(`${origin}/healthz`)
     expect(health.status(), origin).toBe(200)
   }
