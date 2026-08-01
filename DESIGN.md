@@ -226,6 +226,8 @@ Two things are fully round (`full`), and only these two: **status badges** — t
 
 **Banner.** Claim Amber tint with a 1px Claim Amber border, used for the redeploy mode notice. Errors use the same shape in Void Red tint. Both are inline in the panel they concern; altdrop has no global notification area.
 
+**Mark (favicon).** Two bars on a Stamp Indigo square with a 3px radius: a wide Ledger Paper bar for the item being held, and a shorter Claim Amber bar beneath it for the time it has left. Nothing else — at 16px only two shapes survive, and the amber is what makes the mark altdrop's rather than a generic card icon. Shipped as `favicon.svg` with a 32px PNG fallback and a 180px apple-touch icon.
+
 **Progress.** A 6px full-round track in Ledger Paper with a Stamp Indigo bar. During upload it shows real byte progress; during extraction it is indeterminate, because the server cannot report progress on that step and a fake percentage would be a lie.
 
 ## Do's and Don'ts
