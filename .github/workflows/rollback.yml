@@ -1,0 +1,83 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options: [dev, prd]
+      revision:
+        description: Revision name to roll back to (defaults to the previous revision)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    # Environment protection: prd requires reviewer approval
+    environment: ${{ inputs.environment }}
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SA }} # sa-deploy (SA impersonation)
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Resolve target revision
+        id: target
+        env:
+          INPUT_REVISION: ${{ inputs.revision }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_REVISION" ]; then
+            REVISION="$INPUT_REVISION"
+          else
+            # Default: the revision created just before the latest one
+            REVISION=$(gcloud run revisions list \
+              --service altdrop \
+              --region "$GCP_REGION" \
+              --sort-by="~metadata.creationTimestamp" \
+              --format="value(metadata.name)" \
+              --limit 2 | tail -n 1)
+          fi
+          if [ -z "$REVISION" ]; then
+            echo "No rollback target revision found" >&2
+            exit 1
+          fi
+          echo "Rolling back to revision: $REVISION"
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+
+      - name: Switch traffic
+        env:
+          REVISION: ${{ steps.target.outputs.revision }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          gcloud run services update-traffic altdrop \
+            --region "$GCP_REGION" \
+            --to-revisions="$REVISION=100"
+
+      - name: Follow-up reminder
+        env:
+          REVISION: ${{ steps.target.outputs.revision }}
+        run: |
+          {
+            echo "## Rollback done: traffic pinned to $REVISION"
+            echo ""
+            echo "Required follow-up:"
+            echo "1. Open a revert PR so the branch matches the running revision."
+            echo "2. After the revert is deployed, restore traffic with --to-latest."
+            echo "   (Leaving traffic pinned means future deploys will not receive traffic.)"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,99 @@
+name: Terraform
+
+on:
+  pull_request:
+    paths: ["terraform/**"]
+  push:
+    branches: [main, production]
+    paths: ["terraform/**"]
+
+permissions:
+  contents: read
+  id-token: write
+  pull-requests: write
+
+concurrency:
+  group: terraform-${{ github.event_name == 'push' && (github.ref_name == 'production' && 'prd' || 'dev') || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  terraform:
+    runs-on: ubuntu-latest
+    # PR base=main -> dev (plan) / PR base=production -> prd-plan (plan) /
+    # push main -> dev (apply) / push production -> prd (apply, required reviewers)
+    environment: ${{ github.event_name == 'push' && (github.ref_name == 'production' && 'prd' || 'dev') || (github.base_ref == 'production' && 'prd-plan' || 'dev') }}
+    env:
+      TF_ENV: ${{ ((github.event_name == 'push' && github.ref_name == 'production') || github.base_ref == 'production') && 'prd' || 'dev' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.TERRAFORM_SA }} # sa-terraform (SA impersonation)
+
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+        working-directory: terraform
+
+      - name: Terraform init
+        run: terraform init -input=false
+        working-directory: terraform/environments/${{ env.TF_ENV }}
+
+      - name: Terraform validate
+        run: terraform validate
+        working-directory: terraform/environments/${{ env.TF_ENV }}
+
+      - name: Terraform plan
+        id: plan
+        if: github.event_name == 'pull_request'
+        run: terraform plan -no-color -input=false
+        working-directory: terraform/environments/${{ env.TF_ENV }}
+        continue-on-error: true
+
+      - name: Comment plan result on PR
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v8
+        env:
+          PLAN_STDOUT: ${{ steps.plan.outputs.stdout }}
+          PLAN_STDERR: ${{ steps.plan.outputs.stderr }}
+          PLAN_OUTCOME: ${{ steps.plan.outcome }}
+        with:
+          script: |
+            const env = process.env.TF_ENV;
+            const outcome = process.env.PLAN_OUTCOME;
+            const raw = outcome === 'success'
+              ? (process.env.PLAN_STDOUT || '')
+              : `${process.env.PLAN_STDOUT || ''}\n${process.env.PLAN_STDERR || ''}`;
+            const max = 60000;
+            const plan = raw.length > max ? `${raw.slice(0, max)}\n... (truncated)` : raw;
+            const marker = `<!-- terraform-plan-${env} -->`;
+            const body = [
+              marker,
+              `### Terraform plan (${env}): ${outcome === 'success' ? 'success' : 'failure'}`,
+              '',
+              '```',
+              plan,
+              '```',
+            ].join('\n');
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body.startsWith(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: existing.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
+
+      - name: Fail if plan failed
+        if: github.event_name == 'pull_request' && steps.plan.outcome == 'failure'
+        run: exit 1
+
+      - name: Terraform apply
+        if: github.event_name == 'push'
+        run: terraform apply -auto-approve -input=false
+        working-directory: terraform/environments/${{ env.TF_ENV }}
