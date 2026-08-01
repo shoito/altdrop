@@ -274,7 +274,7 @@ export default defineConfig({
 | 4 | 期限延長 | 延長操作 → 一覧の expires-at が +30 日。fake-gcs の API 直読みでメタデータも確認 |
 | 5 | 削除 | 削除 → 一覧から消える → `GET /s/{siteId}/` が **即** 404(単一インスタンス + invalidate) |
 | 6 | 認可 | bob のヘッダで alice のサイトの PATCH / DELETE → 403(UI 上も操作ボタン非表示) |
-| 7 | 異常系 | zip slip fixture(`../` エントリ)→ finalize 4xx とエラー表示。`zipBytes > MAX_ZIP_BYTES` の作成要求 → 413 |
+| 7 | 異常系 | zip slip fixture(`../` エントリ)→ finalize 4xx とエラー表示。`index.html` なし zip → ドロップ直後に即エラー(アップロード開始前)。`zipBytes > MAX_ZIP_BYTES` の作成要求 → 413 |
 
 シナリオ 7 の詳細な攻撃パターン網羅は unit テスト側の責務(application.md §11)。E2E は「拒否がユーザーに伝わる」薄い確認に留める。
 

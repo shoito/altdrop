@@ -197,7 +197,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 
 | status | 条件 |
 |---|---|
-| 400 | zod バリデーション不正、不正パス(`..`・NUL・`\`) |
+| 400 | zod バリデーション不正、不正パス(`..`・NUL・`\`)、finalize 時の `index.html` 欠落(strip 後ルート) |
 | 401 | IAP JWT 欠落 / 検証失敗 |
 | 403 | owner でも admin でもない変更操作、CSRF ヘッダ(`x-altdrop-requested`)欠落 |
 | 404 | siteId 形式不一致 / meta 不在 / `state !== active`(配信)、対象サイト不在(API) |
@@ -323,8 +323,8 @@ finalize 内の手順:
    - 展開中も実 inflate バイト数をカウントし、宣言値超過で即 abort(**ヘッダ詐称型 zip bomb 対策**)
    - **重複エントリパス(大文字小文字のみ異なる場合を含む)は後勝ちで上書き**(仕様として明記。reject はしない)
 5. 全エントリが単一トップディレクトリ配下なら、そのディレクトリを strip(`dist.zip` → `/` 直下に公開する UX)
-6. 各エントリを `sites/{siteId}/{path}` へ並列アップロード(p-limit 8)。`contentType` は拡張子から決定(mrmime)、不明は `application/octet-stream`
-7. ルートに `index.html` が無い場合は警告付き成功(公開はする)
+6. **strip 後のルートに `index.html` が無ければ 400 で拒否**(本家 Cloudflare Drop 準拠。GCS へのアップロード開始前に判定)。meta は uploading のまま残り、batch が 24h 後に GC
+7. 各エントリを `sites/{siteId}/{path}` へ並列アップロード(p-limit 8)。`contentType` は拡張子から決定(mrmime)、不明は `application/octet-stream`
 8. meta を `state=active` + `size-bytes` / `file-count` に更新(`ifMetagenerationMatch`)、staging zip 削除
 
 **finalize の冪等性**: state が既に active なら即 200。展開途中失敗の再実行は同名オブジェクト上書きで安全。
@@ -394,6 +394,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 - `DataTransferItem.webkitGetAsEntry()` でフォルダ再帰走査。フォールバックとして `<input type="file" webkitdirectory>` と zip 単体選択
 - フォルダ投下時はブラウザ内で **fflate により zip 化(store モード)** → 以降 zip 投下と同一フロー。`.zip` 以外の単一ファイルは拒否
 - クライアント側でも `MAX_ZIP_BYTES`(shared から import)を事前チェックして早期エラー
+- **index.html 事前チェック**: フォルダ投下時はファイル一覧から、zip 投下時は fflate で central directory を読み、単一トップディレクトリ strip を考慮したルートに `index.html` が無ければ**アップロード開始前に即エラー**(サーバー側 finalize の 400 が最終防衛)
 - アップロードは `uploadUrl` へ **8 MiB チャンクの PUT + `Content-Range`**(XHR で進捗イベント)。308 応答の `Range` ヘッダで再開位置を確認し失敗チャンク再送
 - finalize エラー(zip slip 検出等)は理由を表示。meta は uploading のまま残り、batch が 24h 後に GC
 
@@ -551,7 +552,7 @@ CMD ["node", "dist/index.js"]   # dist/public(SPA)を serveStatic で配信
 
 | レイヤ | 対象 | 手法 |
 |---|---|---|
-| unit(純関数) | zip エントリ検証(zip slip パス表: `../x`, `/etc/passwd`, `a/../../x`, `C:\x`, symlink, 制御文字, 500 バイト超パス)、上限判定、重複エントリ後勝ち、単一トップ dir strip、siteId 形式、meta encode/decode(title の URI エンコード往復)、配信パス解決、期限計算(90 日上限) | テーブル駆動。**zip 安全検証は branch coverage 100% 必須** |
+| unit(純関数) | zip エントリ検証(zip slip パス表: `../x`, `/etc/passwd`, `a/../../x`, `C:\x`, symlink, 制御文字, 500 バイト超パス)、上限判定、重複エントリ後勝ち、単一トップ dir strip、index.html 必須判定(strip 後ルート)、siteId 形式、meta encode/decode(title の URI エンコード往復)、配信パス解決、期限計算(90 日上限) | テーブル駆動。**zip 安全検証は branch coverage 100% 必須** |
 | unit(ハンドラ) | 管理 API 各ルート(認可: owner/admin/他人、409/404/410/413/503 系、CSRF ガード) | `app.request()` + インメモリ StoragePort。IAP はローカル ES256 鍵ペア + `createLocalJWKSet` 注入で実 JWT 検証パスをテスト |
 | unit(バッチ) | 期限切れ判定、state 遷移、412 スキップ、meta 最後削除の順序 | インメモリ StoragePort に precondition を実装し競合を再現 |
 | integration(`test:integration`) | resumable セッション開始 → PUT → finalize 展開の一気通貫、precondition 実挙動、プレフィックス削除 | testcontainers-node で fake-gcs-server 起動。フィクスチャ zip(正常系 / 攻撃系)を同梱 |
