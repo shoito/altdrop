@@ -4,69 +4,491 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>altdrop</title>
+    <!--
+      Dashboard SPA shell only. Hosted sites are served verbatim from the
+      site-serving origin, so nothing here reaches user content.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap"
+    />
     <style>
+      /* Design tokens — one-to-one with the DESIGN.md frontmatter. */
       :root {
-        --border: #d0d7de;
-        --muted: #57606a;
-        --accent: #0969da;
-        --danger: #cf222e;
-        --warn-bg: #fff8c5;
-        --bg: #f6f8fa;
+        /* colors */
+        --color-primary: #3a41a8;
+        --color-primary-hover: #2f358f;
+        --color-primary-tint: #e6e8f7;
+        --color-secondary: #4e5d6a;
+        --color-tertiary: #9a5f08;
+        --color-tertiary-tint: #fdf3dc;
+        --color-neutral: #e9edf1;
+        --color-surface: #ffffff;
+        --color-on-surface: #14212b;
+        --color-border: #cbd5dd;
+        --color-border-strong: #9fb0be;
+        --color-error: #b3261e;
+        --color-error-tint: #fbe9e7;
+
+        /* typography */
+        --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+        --font-sans: 'IBM Plex Sans', 'Hiragino Sans', system-ui, sans-serif;
+        --type-display: 600 28px/1.15 var(--font-mono);
+        --type-display-tracking: -0.02em;
+        --type-h1: 600 18px/1.2 var(--font-mono);
+        --type-h1-tracking: -0.01em;
+        --type-h2: 600 15px/1.3 var(--font-sans);
+        --type-body-md: 400 14px/1.6 var(--font-sans);
+        --type-body-sm: 400 13px/1.5 var(--font-sans);
+        --type-label-caps: 500 11px/1 var(--font-mono);
+        --type-label-caps-tracking: 0.12em;
+        --type-data-md: 400 13px/1.4 var(--font-mono);
+        --type-data-sm: 400 12px/1.4 var(--font-mono);
+        --type-claim: 500 20px/1.2 var(--font-mono);
+        --type-claim-tracking: 0.04em;
+        --type-button: 500 13px/1 var(--font-sans);
+
+        /* rounded */
+        --rounded-sm: 3px;
+        --rounded-md: 6px;
+        --rounded-lg: 10px;
+        --rounded-full: 9999px;
+
+        /* spacing */
+        --space-xs: 4px;
+        --space-sm: 8px;
+        --space-md: 16px;
+        --space-lg: 24px;
+        --space-xl: 40px;
+        --space-gutter: 16px;
+        --space-margin: 24px;
+        --content-max: 1080px;
+
+        /* the only elevation in the product: drag-over on the drop zone */
+        --shadow-drag: 0 4px 16px rgba(20, 33, 43, 0.12);
       }
-      * { box-sizing: border-box; }
+
+      * {
+        box-sizing: border-box;
+      }
+
       body {
         margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
-        color: #1f2328;
-        background: var(--bg);
+        background: var(--color-neutral);
+        color: var(--color-on-surface);
+        font: var(--type-body-md);
       }
-      header {
+
+      :where(a, button, summary, [tabindex]):focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+      }
+
+      /* header */
+      .app-header {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: var(--space-md);
+        padding: var(--space-md) var(--space-margin);
+        background: var(--color-surface);
+        border-bottom: 1px solid var(--color-border);
+      }
+      .wordmark {
+        margin: 0;
+        font: var(--type-display);
+        letter-spacing: var(--type-display-tracking);
+      }
+      .app-nav {
+        display: flex;
+        gap: var(--space-md);
+      }
+      .nav-link {
+        font: var(--type-body-sm);
+        color: var(--color-primary);
+        text-decoration: none;
+        padding-bottom: var(--space-xs);
+        border-bottom: 2px solid transparent;
+      }
+      .nav-link:hover {
+        text-decoration: underline;
+      }
+      .nav-link.is-active {
+        color: var(--color-on-surface);
+        border-bottom-color: var(--color-primary);
+      }
+      .me {
+        margin-left: auto;
+        font: var(--type-data-sm);
+        color: var(--color-secondary);
+      }
+
+      /* layout */
+      main {
+        max-width: var(--content-max);
+        margin: 0 auto;
+        padding: var(--space-lg) var(--space-margin);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-lg);
+      }
+      .panel {
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--rounded-md);
+        padding: var(--space-md);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+      }
+      .eyebrow {
+        font: var(--type-label-caps);
+        letter-spacing: var(--type-label-caps-tracking);
+        color: var(--color-secondary);
+      }
+      .muted {
+        font: var(--type-body-sm);
+        color: var(--color-secondary);
+      }
+      .data {
+        font: var(--type-data-sm);
+        color: var(--color-secondary);
+      }
+
+      /* drop zone — the only dashed border and the only shadow */
+      .dropzone {
+        border: 2px dashed var(--color-border);
+        border-radius: var(--rounded-lg);
+        background: var(--color-surface);
+        color: var(--color-secondary);
+        padding: var(--space-xl);
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-md);
+        transition:
+          background-color 0.12s,
+          border-color 0.12s;
+      }
+      .dropzone.is-over {
+        border-style: solid;
+        border-color: var(--color-primary);
+        background: var(--color-primary-tint);
+        color: var(--color-primary);
+        box-shadow: var(--shadow-drag);
+      }
+      .dropzone p {
+        margin: 0;
+      }
+      .dropzone-actions {
+        display: flex;
+        gap: var(--space-sm);
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      /* buttons */
+      .btn {
+        font: var(--type-button);
+        padding: var(--space-sm) 12px;
+        border: 1px solid transparent;
+        border-radius: var(--rounded-sm);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .btn-primary {
+        background: var(--color-primary);
+        border-color: var(--color-primary);
+        color: var(--color-surface);
+      }
+      .btn-primary:hover:not(:disabled) {
+        background: var(--color-primary-hover);
+        border-color: var(--color-primary-hover);
+      }
+      .btn-secondary {
+        background: var(--color-surface);
+        border-color: var(--color-border);
+        color: var(--color-on-surface);
+      }
+      .btn-secondary:hover:not(:disabled) {
+        background: var(--color-neutral);
+      }
+      .btn-danger {
+        background: var(--color-surface);
+        border-color: var(--color-border);
+        color: var(--color-error);
+      }
+      .btn-danger:hover:not(:disabled) {
+        background: var(--color-error-tint);
+      }
+
+      /* banners — always inline in the panel they concern */
+      .banner {
         display: flex;
         align-items: center;
-        gap: 1rem;
-        padding: 0.6rem 1.2rem;
-        background: #fff;
-        border-bottom: 1px solid var(--border);
+        flex-wrap: wrap;
+        gap: var(--space-sm) var(--space-md);
+        padding: 12px;
+        border-radius: var(--rounded-sm);
+        font: var(--type-body-sm);
       }
-      header h1 { font-size: 1.1rem; margin: 0; }
-      header nav a { margin-right: 0.8rem; color: var(--accent); text-decoration: none; }
-      header nav a.active { font-weight: 700; }
-      header .me { margin-left: auto; color: var(--muted); font-size: 0.85rem; }
-      main { max-width: 1080px; margin: 1.2rem auto; padding: 0 1rem; }
-      .dropzone {
-        border: 2px dashed var(--border);
-        border-radius: 8px;
-        background: #fff;
-        padding: 2rem;
+      .banner-notice {
+        background: var(--color-tertiary-tint);
+        border: 1px solid var(--color-tertiary);
+        color: var(--color-tertiary);
+      }
+      .banner-error {
+        background: var(--color-error-tint);
+        border: 1px solid var(--color-error);
+        color: var(--color-error);
+      }
+      .banner-message {
+        margin: 0;
+        margin-right: auto;
+      }
+
+      /* progress */
+      .progress {
+        height: 6px;
+        background: var(--color-neutral);
+        border-radius: var(--rounded-full);
+        overflow: hidden;
+      }
+      .progress-bar {
+        height: 100%;
+        background: var(--color-primary);
+        border-radius: var(--rounded-full);
+        transition: width 0.2s;
+      }
+      .progress.is-indeterminate .progress-bar {
+        width: 30%;
+        transition: none;
+        animation: progress-slide 1.2s ease-in-out infinite;
+      }
+      @keyframes progress-slide {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(333%);
+        }
+      }
+
+      /* claim ticket — the signature element */
+      .ticket {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+        padding: var(--space-md);
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-top: 2px dashed var(--color-border);
+        border-radius: var(--rounded-md);
+      }
+      .ticket-url {
+        font: var(--type-claim);
+        letter-spacing: var(--type-claim-tracking);
+        color: var(--color-primary);
+        word-break: break-all;
+      }
+      .ticket-foot {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: var(--space-sm) var(--space-md);
+      }
+      .ticket-expiry {
+        font: var(--type-label-caps);
+        letter-spacing: var(--type-label-caps-tracking);
+        color: var(--color-secondary);
+        margin-right: auto;
+      }
+
+      /* ledger */
+      .ledger-wrap {
+        border: 1px solid var(--color-border);
+        border-radius: var(--rounded-md);
+        overflow-x: auto;
+        background: var(--color-surface);
+      }
+      .ledger {
+        width: 100%;
+        min-width: 720px;
+        border-collapse: collapse;
+        background: var(--color-surface);
+      }
+      .ledger th {
+        text-align: left;
+        white-space: nowrap;
+        padding: 12px;
+        background: var(--color-neutral);
+        color: var(--color-secondary);
+        font: var(--type-label-caps);
+        letter-spacing: var(--type-label-caps-tracking);
+        border-bottom: 1px solid var(--color-border);
+      }
+      .ledger td {
+        padding: 12px;
+        border-bottom: 1px solid var(--color-border);
+        font: var(--type-data-md);
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+      .ledger tbody tr:last-child td {
+        border-bottom: none;
+      }
+      .cell-title {
+        font: var(--type-body-sm);
+        white-space: normal;
+        word-break: break-word;
+      }
+      .cell-owner {
+        color: var(--color-secondary);
+      }
+      .cell-url {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .site-id {
+        color: var(--color-primary);
+      }
+      .cell-expiry {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-sm);
+        white-space: nowrap;
+      }
+      .expiry-date {
+        font: var(--type-data-sm);
+        color: var(--color-secondary);
+      }
+      /* the alarm: amber within three days, red on the final day */
+      .cell-expiring {
+        background: var(--color-tertiary-tint);
+        color: var(--color-tertiary);
+        font-weight: 500;
+      }
+      .cell-expiring .expiry-date {
+        color: inherit;
+      }
+      .cell-expiring.is-final {
+        color: var(--color-error);
+      }
+      .row-actions {
+        display: flex;
+        gap: var(--space-sm);
+      }
+
+      /* badge — the only pill */
+      .badge {
+        display: inline-block;
+        padding: var(--space-xs) var(--space-sm);
+        border-radius: var(--rounded-full);
+        background: var(--color-neutral);
+        color: var(--color-secondary);
+        font: var(--type-label-caps);
+        letter-spacing: var(--type-label-caps-tracking);
+      }
+
+      .empty {
+        margin: 0;
+        padding: var(--space-xl);
         text-align: center;
-        color: var(--muted);
-        cursor: pointer;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--rounded-md);
+        font: var(--type-body-sm);
+        color: var(--color-secondary);
       }
-      .dropzone.over { border-color: var(--accent); background: #eaf2fd; }
-      .panel { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1.2rem; }
-      .progress { height: 8px; background: var(--bg); border-radius: 4px; overflow: hidden; margin-top: 0.6rem; }
-      .progress > div { height: 100%; background: var(--accent); transition: width 0.2s; }
-      .error { color: var(--danger); }
-      .redeploy-banner { background: var(--warn-bg); border: 1px solid #d4a72c; border-radius: 6px; padding: 0.5rem 0.8rem; margin-bottom: 0.8rem; }
-      table { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--border); border-radius: 8px; }
-      th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
-      th { background: var(--bg); color: var(--muted); font-weight: 600; }
-      td.expiring { background: var(--warn-bg); font-weight: 600; }
-      button {
-        font: inherit;
-        font-size: 0.82rem;
-        padding: 0.25rem 0.6rem;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        background: #fff;
-        cursor: pointer;
-        margin-right: 0.3rem;
+
+      /* confirm dialog — flat, no shadow */
+      .dialog-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: var(--space-md);
+        background: rgba(20, 33, 43, 0.4);
       }
-      button:hover { background: var(--bg); }
-      button.danger { color: var(--danger); }
-      .muted { color: var(--muted); }
-      details.help { margin-top: 1.5rem; color: var(--muted); font-size: 0.85rem; }
-      .badge { display: inline-block; padding: 0 0.4rem; border-radius: 999px; font-size: 0.75rem; background: var(--bg); color: var(--muted); }
+      .dialog {
+        width: 100%;
+        max-width: 400px;
+        background: var(--color-surface);
+        border: 1px solid var(--color-border);
+        border-radius: var(--rounded-md);
+        padding: var(--space-md);
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+      }
+      .dialog p {
+        margin: 0;
+        font: var(--type-body-md);
+      }
+      .dialog-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: var(--space-sm);
+      }
+
+      /* help */
+      .help {
+        font: var(--type-body-sm);
+        color: var(--color-secondary);
+      }
+      .help summary {
+        cursor: pointer;
+        font: var(--type-h2);
+        color: var(--color-on-surface);
+      }
+      .help ul {
+        margin: var(--space-md) 0 0;
+        padding-left: var(--space-lg);
+      }
+      .help li + li {
+        margin-top: var(--space-sm);
+      }
+
+      /* text links */
+      a {
+        color: var(--color-primary);
+      }
+
+      @media (max-width: 640px) {
+        :root {
+          --space-margin: var(--space-gutter);
+        }
+        .wordmark {
+          font: var(--type-h1);
+          letter-spacing: var(--type-h1-tracking);
+        }
+        .me {
+          margin-left: 0;
+          width: 100%;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .dropzone,
+        .progress-bar {
+          transition: none;
+        }
+        /* an unmoving indeterminate bar would read as a percentage; drop it */
+        .progress.is-indeterminate .progress-bar {
+          display: none;
+          animation: none;
+        }
+      }
     </style>
   </head>
   <body>

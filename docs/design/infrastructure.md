@@ -94,6 +94,8 @@ terraform/
 
 ## 4. 独自ドメイン: Cloud Run ドメインマッピング(Preview)
 
+> 判断の経緯: [ADR-0003](../adr/0003-cloud-run-domain-mapping.md)
+
 ### 4.1 採用とリスク(ユーザー決定済み)
 
 公式ドキュメントはドメインマッピングを **Preview** とし「本番ワークロードには非推奨」と明記、**一部リージョン(asia-northeast1 を含む)で高レイテンシ**の報告がある。さらに**直接 IAP との併用は公式に検証記述がない**。ユーザーはこれらを承知の上で採用を決定した。対応:
@@ -210,6 +212,8 @@ resource "google_cloud_run_v2_service" "altdrop" {
 
 ## 7. IAP 直接統合(modules/iap)
 
+> 判断の経緯: [ADR-0002](../adr/0002-direct-iap-on-cloud-run.md)
+
 ```hcl
 # IAP サービスエージェント生成(コンソール有効化時は自動だが Terraform では明示)
 resource "google_project_service_identity" "iap" {
@@ -243,6 +247,8 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 ---
 
 ## 8. 監視・アラート(modules/monitoring)
+
+> 判断の経緯: [ADR-0017](../adr/0017-monitoring-without-uptime-checks.md)
 
 | アラート | 条件 | 意図 |
 |---|---|---|

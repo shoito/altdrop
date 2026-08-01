@@ -12,7 +12,7 @@ export type UploadPhase =
   | { step: 'zipping' }
   | { step: 'uploading'; sent: number; total: number }
   | { step: 'finalizing' }
-  | { step: 'done'; siteId: string; url: string }
+  | { step: 'done'; siteId: string; url: string; expiresAt: string }
   | { step: 'error'; message: string }
 
 const FINALIZE_RETRIES = 5
@@ -55,7 +55,7 @@ export function useUpload(onFinished: () => void) {
       const res = await api.sites[':siteId'].finalize.$post({ param: { siteId } })
       if (res.ok) {
         const { site } = await res.json()
-        setPhase({ step: 'done', siteId, url: site.url })
+        setPhase({ step: 'done', siteId, url: site.url, expiresAt: site.expiresAt })
         onFinished()
         return
       }
@@ -108,6 +108,8 @@ export function useUpload(onFinished: () => void) {
     phase,
     startFolder,
     startZipFile,
+    /** Surface a drop-zone rejection in the panel's error banner. */
+    fail: (message: string) => setPhase({ step: 'error', message }),
     reset: () => setPhase({ step: 'idle' }),
   }
 }

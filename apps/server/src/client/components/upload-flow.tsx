@@ -1,5 +1,6 @@
 import type { SiteSummary } from '@altdrop/shared/schemas'
-import { formatBytes } from '../lib/format'
+import { useState } from 'react'
+import { formatBytes, formatCountdown, formatDate } from '../lib/format'
 import type { UploadPhase } from '../lib/use-upload'
 import type { DroppedFile } from '../lib/zip'
 import { DropZone } from './drop-zone'
@@ -14,8 +15,8 @@ interface UploadFlowProps {
   onReset: () => void
 }
 
-// Drop zone + progress display. When redeployTarget is set the next drop
-// replaces that site's content (same siteId / URL).
+// Drop zone + progress + claim ticket. When redeployTarget is set the next
+// drop replaces that site's content (same siteId / URL).
 
 export function UploadFlow({
   phase,
@@ -27,13 +28,23 @@ export function UploadFlow({
   onReset,
 }: UploadFlowProps) {
   const busy = phase.step === 'zipping' || phase.step === 'uploading' || phase.step === 'finalizing'
+  const [copied, setCopied] = useState(false)
+
+  function copyClaim(url: string) {
+    navigator.clipboard.writeText(url)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 2000)
+  }
 
   return (
     <div className="panel">
+      <span className="eyebrow">預かり期間 30 日 / 期限後は自動削除</span>
       {redeployTarget && (
-        <div className="redeploy-banner">
-          再デプロイ対象: <strong>{redeployTarget.title}</strong>(URL は変わりません){' '}
-          <button type="button" onClick={onCancelRedeploy}>
+        <div className="banner banner-notice">
+          <p className="banner-message">
+            再デプロイ対象: <strong>{redeployTarget.title}</strong>(URL は変わりません)
+          </p>
+          <button type="button" className="btn btn-secondary" onClick={onCancelRedeploy}>
             キャンセル
           </button>
         </div>
@@ -41,34 +52,54 @@ export function UploadFlow({
       <DropZone disabled={busy} onFolder={onFolder} onZip={onZip} onError={onError} />
       {phase.step === 'zipping' && <p className="muted">zip を作成しています…</p>}
       {phase.step === 'uploading' && (
-        <>
+        <div>
           <p className="muted">
-            アップロード中… {formatBytes(phase.sent)} / {formatBytes(phase.total)}
+            アップロード中 <span className="data">{formatBytes(phase.sent)}</span> /{' '}
+            <span className="data">{formatBytes(phase.total)}</span>
           </p>
           <div className="progress">
-            <div style={{ width: `${Math.floor((phase.sent / phase.total) * 100)}%` }} />
+            <div
+              className="progress-bar"
+              style={{ width: `${Math.floor((phase.sent / phase.total) * 100)}%` }}
+            />
           </div>
-        </>
+        </div>
       )}
-      {phase.step === 'finalizing' && <p className="muted">公開処理中…</p>}
+      {phase.step === 'finalizing' && (
+        <div>
+          <p className="muted">公開処理中…</p>
+          {/* extraction cannot report progress, so the bar stays indeterminate */}
+          <div className="progress is-indeterminate">
+            <div className="progress-bar" />
+          </div>
+        </div>
+      )}
       {phase.step === 'done' && (
-        <p>
-          公開しました:{' '}
-          <a href={phase.url} target="_blank" rel="noreferrer">
+        <div className="ticket">
+          <span className="eyebrow">引換番号</span>
+          <a className="ticket-url" href={phase.url} target="_blank" rel="noreferrer">
             {phase.url}
-          </a>{' '}
-          <button type="button" onClick={onReset}>
-            OK
-          </button>
-        </p>
+          </a>
+          <div className="ticket-foot">
+            <span className="ticket-expiry">
+              期限 {formatDate(phase.expiresAt)} / {formatCountdown(phase.expiresAt)}
+            </span>
+            <button type="button" className="btn btn-primary" onClick={() => copyClaim(phase.url)}>
+              {copied ? 'コピーしました' : 'URL をコピー'}
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={onReset}>
+              閉じる
+            </button>
+          </div>
+        </div>
       )}
       {phase.step === 'error' && (
-        <p className="error">
-          {phase.message}{' '}
-          <button type="button" onClick={onReset}>
+        <div className="banner banner-error">
+          <p className="banner-message">{phase.message}</p>
+          <button type="button" className="btn btn-secondary" onClick={onReset}>
             閉じる
           </button>
-        </p>
+        </div>
       )}
     </div>
   )

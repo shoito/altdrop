@@ -29,20 +29,32 @@ export function App() {
     queryClient.invalidateQueries({ queryKey: ['sites'] })
   })
 
-  if (meQuery.isPending) return <main>読み込み中…</main>
-  if (meQuery.isError) return <main className="error">認証情報の取得に失敗しました。</main>
+  if (meQuery.isPending)
+    return (
+      <main>
+        <p className="muted">読み込み中…</p>
+      </main>
+    )
+  if (meQuery.isError)
+    return (
+      <main>
+        <div className="banner banner-error">
+          <p className="banner-message">認証情報の取得に失敗しました。</p>
+        </div>
+      </main>
+    )
   const me = meQuery.data
 
   return (
     <>
-      <header>
-        <h1>altdrop</h1>
-        <nav>
-          <a href="/" className={view === 'mine' ? 'active' : undefined}>
+      <header className="app-header">
+        <h1 className="wordmark">altdrop</h1>
+        <nav className="app-nav">
+          <a href="/" className={`nav-link${view === 'mine' ? ' is-active' : ''}`}>
             マイサイト
           </a>
           {me.isAdmin && (
-            <a href="/all" className={view === 'all' ? 'active' : undefined}>
+            <a href="/all" className={`nav-link${view === 'all' ? ' is-active' : ''}`}>
               全サイト
             </a>
           )}
@@ -56,11 +68,8 @@ export function App() {
             redeployTarget={redeployTarget}
             onFolder={(files: DroppedFile[]) => upload.startFolder(files, redeployTarget?.siteId)}
             onZip={(file: File) => upload.startZipFile(file, redeployTarget?.siteId)}
-            onError={(message) => {
-              // Drop-zone errors are one-shot: reset the flow and alert.
-              upload.reset()
-              alert(message)
-            }}
+            // Drop-zone rejections show inline in the panel they concern.
+            onError={upload.fail}
             onCancelRedeploy={() => setRedeployTarget(null)}
             onReset={upload.reset}
           />

@@ -89,7 +89,8 @@ hotfix/*  ──PR──▶ production ──back-merge PR──▶ main
 
 ## 設計ドキュメント
 
-- [docs/design/overview.md](./docs/design/overview.md) — アーキテクチャ設計の入口(目的・非目標・決定事項・データ / セキュリティ / 運用モデル)
+- [docs/design/overview.md](./docs/design/overview.md) — アーキテクチャ設計の入口(目的・非目標・データ / セキュリティ / 運用モデル)
+- [docs/adr/](./docs/adr/README.md) — **設計判断の記録(ADR)**。なぜその選択をしたか、何を却下したか
 - [DESIGN.md](./DESIGN.md) — ビジュアルアイデンティティ([google-labs-code/design.md](https://github.com/google-labs-code/design.md) 形式)
 - [docs/design/application.md](./docs/design/application.md) — アプリケーション設計
 - [docs/design/infrastructure.md](./docs/design/infrastructure.md) — インフラ設計(Terraform / IAP / GCS / 監視)

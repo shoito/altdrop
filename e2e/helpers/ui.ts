@@ -16,13 +16,13 @@ export async function pickZip(page: Page, zip: Uint8Array, fileName = 'site.zip'
 }
 
 /**
- * Wait for the "published" message and return the new siteId from its link.
+ * Wait for the claim ticket and return the new siteId from its URL.
  * The link is an absolute URL on the site-serving origin (§8).
  */
 export async function waitForPublished(page: Page): Promise<string> {
-  const done = page.locator('p', { hasText: '公開しました' })
-  await expect(done).toBeVisible({ timeout: 30_000 })
-  const href = await done.locator('a').getAttribute('href')
+  const ticket = page.locator('.ticket')
+  await expect(ticket).toBeVisible({ timeout: 30_000 })
+  const href = await ticket.locator('a.ticket-url').getAttribute('href')
   const match = href?.match(new RegExp(`^${SITES_URL}/s/(${SITE_ID_SOURCE})/$`))
   expect(match, `unexpected published link: ${href}`).toBeTruthy()
   return (match as RegExpMatchArray)[1] as string

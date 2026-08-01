@@ -45,7 +45,7 @@ export function DropZone({ disabled, onFolder, onZip, onError }: DropZoneProps) 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: drag-and-drop target; keyboard users use the file picker button below
     <div
-      className={`dropzone${over ? ' over' : ''}`}
+      className={`dropzone${over ? ' is-over' : ''}`}
       onDragOver={(e) => {
         e.preventDefault()
         setOver(true)
@@ -54,14 +54,24 @@ export function DropZone({ disabled, onFolder, onZip, onError }: DropZoneProps) 
       onDrop={handleDrop}
     >
       <p>フォルダまたは zip をここにドロップ</p>
-      <p>
-        <button type="button" disabled={disabled} onClick={() => dirInput.current?.click()}>
+      <div className="dropzone-actions">
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={disabled}
+          onClick={() => dirInput.current?.click()}
+        >
           フォルダを選択
         </button>
-        <button type="button" disabled={disabled} onClick={() => zipInput.current?.click()}>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={disabled}
+          onClick={() => zipInput.current?.click()}
+        >
           zip を選択
         </button>
-      </p>
+      </div>
       <input
         ref={dirInput}
         type="file"

@@ -14,14 +14,18 @@ test('extending a site pushes expires-at forward by 30 days', async ({ page, req
 
   await page.goto('/')
   const row = siteRow(page, marker)
-  const expiryCellBefore = await row.locator('td').nth(4).innerText()
+  const expiryCell = row.locator('td.col-expiry')
+  await expect(expiryCell).toContainText('あと 30 日')
+  const expiryCellBefore = await expiryCell.innerText()
   await row.getByRole('button', { name: '+30日' }).click()
 
-  // UI: the expiry cell re-renders with the new date after refetch.
-  const expectedIso = new Date(before + DEFAULT_EXPIRY_DAYS * DAY_MS).toISOString()
-  const expectedText = new Date(expectedIso).toLocaleDateString('ja-JP')
-  await expect(row.locator('td').nth(4)).toHaveText(expectedText)
-  expect(expectedText).not.toBe(expiryCellBefore)
+  // UI: the expiry cell re-renders with the new countdown and date.
+  const expected = new Date(before + DEFAULT_EXPIRY_DAYS * DAY_MS)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const expectedDate = `${expected.getFullYear()}-${pad(expected.getMonth() + 1)}-${pad(expected.getDate())}`
+  await expect(expiryCell).toContainText('あと 60 日')
+  await expect(expiryCell).toContainText(expectedDate)
+  expect(await expiryCell.innerText()).not.toBe(expiryCellBefore)
 
   // API: expires-at moved forward by exactly 30 days.
   const listed = (await listSites(request)).find((s) => s.siteId === site.siteId)

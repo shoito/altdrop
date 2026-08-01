@@ -7,13 +7,36 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GiB`
 }
 
+/** Zero-padded local date, so date columns align character by character. */
 export function formatDate(iso: string): string {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('ja-JP')
+  if (Number.isNaN(d.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-/** True when the expiry is within 3 days (used to highlight rows). */
-export function isExpiringSoon(expiresAt: string, now: Date = new Date()): boolean {
+/** Whole days left before the site is swept away, rounded up. 0 = gone. */
+export function daysUntilExpiry(expiresAt: string, now: Date = new Date()): number {
   const remaining = Date.parse(expiresAt) - now.getTime()
-  return remaining < 3 * DAY_MS
+  if (Number.isNaN(remaining)) return 0
+  return Math.max(0, Math.ceil(remaining / DAY_MS))
+}
+
+/** Countdown text — the remaining time is the decision-relevant fact. */
+export function formatCountdown(expiresAt: string, now: Date = new Date()): string {
+  const days = daysUntilExpiry(expiresAt, now)
+  if (days === 0) return '期限切れ'
+  if (days === 1) return '本日まで'
+  return `あと ${days} 日`
+}
+
+/** How loud the expiry cell is: soon = within 3 days, final = last day. */
+export function expiryLevel(
+  expiresAt: string,
+  now: Date = new Date(),
+): 'normal' | 'soon' | 'final' {
+  const days = daysUntilExpiry(expiresAt, now)
+  if (days <= 1) return 'final'
+  if (days <= 3) return 'soon'
+  return 'normal'
 }

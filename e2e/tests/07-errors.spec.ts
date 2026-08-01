@@ -26,7 +26,7 @@ test('zip without index.html errors immediately, before any upload', async ({ pa
   await page.goto('/')
   await pickZip(page, makeNoIndexZip(), 'no-index.zip')
 
-  await expect(page.locator('p.error')).toContainText('index.html がルートに見つかりません')
+  await expect(page.locator('.banner-error')).toContainText('index.html がルートに見つかりません')
 
   // The pre-check fails before POST /api/sites, so no site was created.
   expect((await listSites(request)).length).toBe(before)

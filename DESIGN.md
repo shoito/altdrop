@@ -198,7 +198,7 @@ A single fixed-max-width column of 1080px, centred, with 24px page margins that 
 
 Spacing follows a 4px scale (4 / 8 / 16 / 24 / 40). Related controls sit 8px apart, groups within a card 16px, cards from each other 24px. Table rows use 12px vertical padding — tight enough that twenty sites fit without scrolling, loose enough to scan.
 
-The ledger is a table, not cards. A table lets a person compare expiry dates down a column, which is the single most common thing they do here; cards would destroy that alignment. Columns run in the order a person needs them: what it is, where it is, who owns it, when it dies, how big it is, what you can do about it.
+The ledger is a table, not cards. A table lets a person compare expiry dates down a column, which is the single most common thing they do here; cards would destroy that alignment. Columns run in the order a person needs them: what it is, where it is, when it was taken in, when it dies, how big it is, what you can do about it. **Owner is shown only in the admin view (`/all`)** — in a person's own ledger every row is theirs, so the column would cost width and say nothing.
 
 ## Elevation & Depth
 
@@ -210,7 +210,7 @@ Exactly one shadow exists in the product, and it appears only while a file is be
 
 Corners are nearly square: 3px on controls, 6px on panels and banners, 10px on the drop zone. The intent is a form printed on card stock — trimmed and clean, not rounded and soft.
 
-There is one deliberate exception. **Pills (`full`) are reserved for status badges only** — the "アップロード中" marker and any future state chip. Because nothing else in the interface is round, a pill always means "this is a state, not an action".
+Two things are fully round (`full`), and only these two: **status badges** — the "アップロード中" marker and any future state chip — and the **progress track and bar**, where a round cap reads as a filling gauge. Because no control and no container is ever round, a pill always means "this is a state or a measurement, never something you click".
 
 ## Components
 
@@ -218,7 +218,7 @@ There is one deliberate exception. **Pills (`full`) are reserved for status badg
 
 **Claim ticket.** The signature element. When a site publishes, the result is not a toast that disappears; it is a persistent block inside the upload panel with a dashed top rule echoing the drop zone, the URL set in `claim` mono at 20px, a copy button, and the expiry stamped beside it in `label-caps`. It stays until dismissed, because the claim number is the entire reason the person came.
 
-**Ledger table.** Header row in Ledger Paper with `label-caps`; body rows separated by 1px Rule, white. Identifier-ish columns (URL, created, expiry, size) are mono; the title column is sans. **The expiry cell is the design's alarm**: it shows a relative countdown, and within three days it takes the Claim Amber tint and weight. On the final day the text goes Void Red. Nothing else in a row may use amber or red, or the alarm stops working.
+**Ledger table.** Header row in Ledger Paper with `label-caps`; body rows separated by 1px Rule, white. Identifier-ish columns (URL, created, expiry, size) are mono; the title column is sans. **The expiry cell is the design's alarm**: it shows a relative countdown, and within three days it takes the Claim Amber tint and weight. On the final day the cell keeps its amber tint but the text goes Void Red — the one place red and amber appear together, because the site is hours from being lost rather than merely running down. Nothing else in a row may use amber or red, or the alarm stops working.
 
 **Buttons.** Three variants, all 3px corners and 13px sans. *Primary* is solid Stamp Indigo with white text and appears at most once per view. *Secondary* is white with a Rule border and Manifest Ink text — the default for row actions like extend and redeploy. *Danger* is white with Void Red text, and takes red fill only on hover. Row actions are small (8px vertical padding) and sit in a single trailing column so the eye can run down them.
 
@@ -231,11 +231,11 @@ There is one deliberate exception. **Pills (`full`) are reserved for status badg
 ## Do's and Don'ts
 
 - Do set every identifier, URL, timestamp and byte count in IBM Plex Mono; do set every sentence in IBM Plex Sans
-- Don't use Claim Amber for errors or Void Red for expiry warnings — amber means time, red means loss
+- Don't use Claim Amber for errors. Void Red appears in the expiry column only on the final day, where the site is about to be lost — everywhere else red means failure and amber means time
 - Do keep Stamp Indigo exclusively for interactive elements, so its presence always signals "actionable"
 - Don't add a second shadow; elevation belongs to the drag-over state alone
 - Do limit each view to one primary button
-- Don't round anything to a pill except a status badge
+- Don't round anything to a pill except a status badge or the progress bar
 - Do write the expiry as a countdown ("あと 3 日"), not only as a date — the remaining time is the decision-relevant fact
 - Don't congratulate on publish; show the claim number and the expiry and get out of the way
 - Do keep the dashboard to a single column with no sidebar; if a feature seems to need a second navigation level, it probably belongs in the row actions

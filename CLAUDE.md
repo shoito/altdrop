@@ -38,5 +38,6 @@
 ## 設計ドキュメント
 
 - 設計を変える変更をしたら `docs/design/`(overview / application / infrastructure / cicd)の該当ファイルも同じコミットで更新する
-- 判断の根拠(なぜその選択をしたか)を残す。決定事項は `docs/design/overview.md` §3 の表に追記する
+- **代替案の比較を伴う判断をしたら `docs/adr/` に ADR を1本追加する**(索引 `docs/adr/README.md` も更新)。既存 ADR の本文は書き換えず、覆すときは新 ADR を追加して古い方を「置き換え済み」にする
+- 設計文書に判断の根拠を書き写さない(ADR が単一の真実。設計文書からは ADR を参照する)
 - **UI を作る / 変えるときは必ず [DESIGN.md](./DESIGN.md) に従う**(ビジュアルアイデンティティの単一の真実。google-labs-code/design.md 形式)

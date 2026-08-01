@@ -3,7 +3,7 @@ import type { SiteSummary } from '@altdrop/shared/schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, readErrorMessage } from '../lib/api-client'
-import { formatBytes, formatDate, isExpiringSoon } from '../lib/format'
+import { expiryLevel, formatBytes, formatCountdown, formatDate } from '../lib/format'
 import { ConfirmDialog } from './confirm-dialog'
 
 interface SiteTableProps {
@@ -52,91 +52,126 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
 
   if (sitesQuery.isPending) return <p className="muted">読み込み中…</p>
   if (sitesQuery.isError)
-    return <p className="error">一覧の取得に失敗しました: {String(sitesQuery.error)}</p>
+    return (
+      <div className="banner banner-error">
+        <p className="banner-message">一覧の取得に失敗しました: {String(sitesQuery.error)}</p>
+      </div>
+    )
 
   const sites = sitesQuery.data
   const canModify = (site: SiteSummary) => me.isAdmin || site.owner === me.email
 
   return (
     <>
-      {actionError && <p className="error">{actionError}</p>}
+      {actionError && (
+        <div className="banner banner-error">
+          <p className="banner-message">{actionError}</p>
+        </div>
+      )}
       {sites.length === 0 ? (
-        <p className="muted">サイトはまだありません。</p>
+        <p className="empty">サイトはまだありません。</p>
       ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>タイトル</th>
-              <th>URL</th>
-              <th>所有者</th>
-              <th>作成日</th>
-              <th>期限</th>
-              <th>サイズ</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sites.map((site) => {
-              const uploading = site.state === 'uploading'
-              return (
-                <tr key={site.siteId}>
-                  <td>
-                    {site.title} {uploading && <span className="badge">アップロード中</span>}
-                  </td>
-                  <td>
-                    {uploading ? (
-                      <span className="muted">-</span>
-                    ) : (
-                      <>
-                        <a href={site.url} target="_blank" rel="noreferrer">
-                          開く
-                        </a>{' '}
-                        <button
-                          type="button"
-                          onClick={() => navigator.clipboard.writeText(site.url)}
-                        >
-                          コピー
-                        </button>
-                      </>
-                    )}
-                  </td>
-                  <td>{site.owner}</td>
-                  <td>{formatDate(site.createdAt)}</td>
-                  <td className={isExpiringSoon(site.expiresAt) ? 'expiring' : undefined}>
-                    {formatDate(site.expiresAt)}
-                  </td>
-                  <td>{formatBytes(site.sizeBytes)}</td>
-                  <td>
-                    {canModify(site) && !uploading && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={extendMutation.isPending}
-                          onClick={() => {
-                            setActionError(null)
-                            extendMutation.mutate(site.siteId)
-                          }}
-                        >
-                          +30日
-                        </button>
-                        <button type="button" onClick={() => onRedeploy(site)}>
-                          再デプロイ
-                        </button>
-                        <button
-                          type="button"
-                          className="danger"
-                          onClick={() => setConfirmTarget(site)}
-                        >
-                          削除
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <div className="ledger-wrap">
+          <table className="ledger">
+            <thead>
+              <tr>
+                <th>タイトル</th>
+                <th>URL</th>
+                {/* the owner is always the viewer in the "mine" scope */}
+                {scope === 'all' && <th>所有者</th>}
+                <th>作成日</th>
+                <th>期限</th>
+                <th>サイズ</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sites.map((site) => {
+                const uploading = site.state === 'uploading'
+                // The expiry cell is the alarm: amber inside three days, red
+                // on the final day. No other cell may use those colours.
+                const level = expiryLevel(site.expiresAt)
+                const expiryClass =
+                  level === 'final'
+                    ? 'col-expiry cell-expiring is-final'
+                    : level === 'soon'
+                      ? 'col-expiry cell-expiring'
+                      : 'col-expiry'
+                return (
+                  <tr key={site.siteId}>
+                    <td className="cell-title">
+                      {site.title} {uploading && <span className="badge">アップロード中</span>}
+                    </td>
+                    <td>
+                      {uploading ? (
+                        <span className="muted">-</span>
+                      ) : (
+                        <span className="cell-url">
+                          <a
+                            className="site-id"
+                            href={site.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={site.url}
+                          >
+                            {site.siteId}
+                          </a>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => navigator.clipboard.writeText(site.url)}
+                          >
+                            コピー
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                    {scope === 'all' && <td className="cell-owner">{site.owner}</td>}
+                    <td>{formatDate(site.createdAt)}</td>
+                    <td className={expiryClass}>
+                      <span className="cell-expiry">
+                        <span>{formatCountdown(site.expiresAt)}</span>
+                        <span className="expiry-date">{formatDate(site.expiresAt)}</span>
+                      </span>
+                    </td>
+                    <td>{formatBytes(site.sizeBytes)}</td>
+                    <td>
+                      {canModify(site) && !uploading && (
+                        <span className="row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            disabled={extendMutation.isPending}
+                            onClick={() => {
+                              setActionError(null)
+                              extendMutation.mutate(site.siteId)
+                            }}
+                          >
+                            +30日
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            onClick={() => onRedeploy(site)}
+                          >
+                            再デプロイ
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            onClick={() => setConfirmTarget(site)}
+                          >
+                            削除
+                          </button>
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
       <ConfirmDialog
         open={confirmTarget !== null}

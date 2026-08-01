@@ -24,7 +24,7 @@ test('redeploy serves new content at the same URL and resets expiry', async ({
 
   await page.goto('/')
   await siteRow(page, marker).getByRole('button', { name: '再デプロイ' }).click()
-  await expect(page.locator('.redeploy-banner')).toContainText('再デプロイ対象')
+  await expect(page.locator('.banner-notice')).toContainText('再デプロイ対象')
   const redeployStartedAt = Date.now()
   await pickZip(page, makeSiteZip(markerV2), `${markerV2}.zip`)
 

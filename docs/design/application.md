@@ -278,6 +278,8 @@ export const api = hcWithType('/', {
 
 ## 4. アップロードフロー(3 段階)
 
+> 判断の経緯: [ADR-0009](../adr/0009-server-initiated-resumable-upload.md)
+
 ### 4.1 方式
 
 検証済み: **Cloud Run の HTTP/1 リクエスト上限は 32 MiB**、リクエストタイムアウト最大 60 分。大容量 zip をサーバー経由で受けることはできないため、**サーバー起点の GCS resumable セッション**を採用する。サーバーが自身の SA 資格情報でセッションを開始し、セッション URI をブラウザへ返す。ブラウザは署名不要でチャンク PUT する。
@@ -370,6 +372,8 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 ## 5. GCS レイアウトとメタデータ
 
+> 判断の経緯: [ADR-0004](../adr/0004-gcs-custom-metadata-as-source-of-truth.md)
+
 単一バケット(環境別): **`altdrop-{env}-sites`**(env: dev / prd / local / e2e)
 
 | プレフィックス | 内容 | 生成者 / 削除者 |
@@ -428,7 +432,9 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 ---
 
-## 7. batch 設計(apps/batch、Cloud Run Jobs 日次)
+## 7. batch 設計
+
+> 判断の経緯: [ADR-0013](../adr/0013-expiry-batch-deletion.md)(apps/batch、Cloud Run Jobs 日次)
 
 単一エントリの TS スクリプト(`node dist/index.js`)。Cloud Scheduler(JST 04:00)→ Cloud Run Jobs。**Job timeout 1800s**(将来のサイト数増加を見込む)。env は server と同じく `src/env.ts` の zod スキーマで一括検証する(§9.3)。
 
@@ -465,6 +471,8 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 ---
 
 ## 8. セキュリティ(オリジン分離)
+
+> 判断の経緯: [ADR-0007](../adr/0007-csp-sandbox-isolation.md)(CSP sandbox・置き換え済み)→ [ADR-0008](../adr/0008-separate-site-serving-origin.md)(配信オリジン分離)
 
 アップロードされた任意の HTML/JS を、ダッシュボード・管理 API と**別オリジン**で配信することで隔離する。CSP `sandbox` は使わない(PoC 用途で fetch / localStorage / Service Worker が動かないのは実用上の致命傷になるため)。
 

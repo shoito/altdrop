@@ -15,11 +15,11 @@ test('zip upload via the dashboard publishes a site', async ({ page }) => {
 
   const siteId = await waitForPublished(page)
 
-  // The new site appears in "my sites" with an open link to the same URL on
-  // the site-serving origin.
+  // The new site appears in "my sites"; the ledger's URL column is the claim
+  // number itself, linking to the site-serving origin.
   const row = siteRow(page, marker)
   await expect(row).toBeVisible()
-  await expect(row.getByRole('link', { name: '開く' })).toHaveAttribute(
+  await expect(row.getByRole('link', { name: siteId })).toHaveAttribute(
     'href',
     `${SITES_URL}/s/${siteId}/`,
   )

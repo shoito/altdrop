@@ -211,6 +211,8 @@ jobs:
 
 ## 2. GitLab Flow 運用
 
+> 判断の経緯: [ADR-0018](../adr/0018-wif-and-gitlab-flow.md)
+
 ```
 feature/* ──PR──▶ main(= dev 環境へ自動デプロイ)──昇格PR──▶ production(= prd へ自動デプロイ)
 hotfix/*  ──PR──▶ production ──back-merge PR──▶ main

@@ -11,6 +11,7 @@
 | [docs/design/application.md](./application.md) | モノレポ構成 / server 全仕様(ルート・アップロード・zip 展開・配信)/ batch / ローカル開発 / テスト方針 |
 | [docs/design/infrastructure.md](./infrastructure.md) | Terraform 構成 / IAP / ドメインマッピング / GCS / SA・IAM / WIF / 監視 / bootstrap 手順 |
 | [docs/design/cicd.md](./cicd.md) | GitHub Actions / GitLab Flow / E2E / Claude Code Harness / ロールバック |
+| [docs/adr/](../adr/README.md) | **設計判断の記録(ADR)** — 文脈・却下した代替案・トレードオフ |
 | [README.md](../../README.md) | セットアップと日常の開発コマンド |
 
 ## 想定利用者と規模
@@ -33,59 +34,41 @@
 - ダッシュボードで一覧(**自分のサイトのみ**。全サイト一覧は `ADMIN_EMAILS` の管理者のみ)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
-## 2. アーキテクチャ簡素化の経緯(重要)
+## 2. 設計判断の記録(ADR)
 
-初期設計は「外部 ALB + Cloud Run 2 サービス(web=Next.js / api=Hono)」構成だったが、以下の判断で**単一 Cloud Run サービス構成へ簡素化することをユーザーが決定**した。
+**個々の設計判断の文脈・却下した代替案・受け入れたトレードオフは [ADR](../adr/README.md) に記録している。**本書はそれらを俯瞰するための地図であり、判断の根拠を二重に持たない。
 
-1. **IAP の Cloud Run 直接統合が GA(2026-03)** になり、「IAP のために LB が必須」という前提が消えた
-2. ダッシュボードは完全クライアントサイドレンダリングであり、Next.js(SSR)は過剰。**Vite + React SPA を Hono が静的配信**すれば 1 サービスで完結し、パスルーティングのための LB も不要になる
-3. ALB 廃止で固定費(転送ルール約 $18.25/月/環境 × 2 環境 = 約 $36.5/月)がゼロになり、月額コストがほぼゼロになる
-4. 独自ドメインは **Cloud Run ドメインマッピング(Preview)** で付与する。Preview 機能のリスク(下記 §2.1)は**ユーザーが承知の上で受容**
+主要な判断:
 
-### 2.1 ドメインマッピング(Preview)のリスク受容
+| 判断 | ADR |
+|---|---|
+| 単一 Cloud Run サービス構成(ALB + 2 サービスからの簡素化) | [ADR-0001](../adr/0001-single-cloud-run-service.md) |
+| 認証は Cloud Run 直接 IAP | [ADR-0002](../adr/0002-direct-iap-on-cloud-run.md) |
+| 独自ドメインは Cloud Run ドメインマッピング(Preview リスク受容) | [ADR-0003](../adr/0003-cloud-run-domain-mapping.md) |
+| DB を持たず GCS カスタムメタデータを真実の源にする | [ADR-0004](../adr/0004-gcs-custom-metadata-as-source-of-truth.md) |
+| ダッシュボードは Vite + React SPA | [ADR-0005](../adr/0005-vite-react-spa-dashboard.md) |
+| 公開 URL はパス方式 | [ADR-0006](../adr/0006-path-based-public-urls.md) |
+| ~~CSP sandbox による隔離~~ → **配信オリジンの分離** | [ADR-0007](../adr/0007-csp-sandbox-isolation.md) → [ADR-0008](../adr/0008-separate-site-serving-origin.md) |
+| サーバー起点 resumable アップロード | [ADR-0009](../adr/0009-server-initiated-resumable-upload.md) |
+| index.html 必須 / 明示的な再デプロイ / 一覧は自分のみ | [0010](../adr/0010-require-index-html.md) · [0011](../adr/0011-explicit-redeploy.md) · [0012](../adr/0012-list-visibility-own-sites-only.md) |
+| 期限 30 日 + 日次 batch 削除 / アップロード上限 | [0013](../adr/0013-expiry-batch-deletion.md) · [0014](../adr/0014-upload-limits.md) |
+| 環境識別子 `prd` / Claude Code Action は Bedrock 経由 | [0015](../adr/0015-environment-identifier-prd.md) · [0016](../adr/0016-claude-code-action-via-bedrock.md) |
+| 外形監視を持たない監視設計 / WIF + GitLab Flow | [0017](../adr/0017-monitoring-without-uptime-checks.md) · [0018](../adr/0018-wif-and-gitlab-flow.md) |
 
-| リスク | 内容 | 対応 |
-|---|---|---|
-| Preview ステータス | 公式ドキュメントが「本番ワークロードには非推奨」と明記。GA 時期未定 | 組織内ツールであり許容。問題発生時のフォールバックを設計に組み込む(下記) |
-| レイテンシ | 一部リージョン(**asia-northeast1 を含む**)で高レイテンシの報告あり | bootstrap 手順に「マッピングドメイン経由での応答性能確認」を含める |
-| 直接 IAP との併用 | ドメインマッピング + Cloud Run 直接 IAP の組合せは公式に検証記述がない | bootstrap 手順に「**マッピングドメイン経由で IAP サインインが完走することの検証**」ステップを必須で含める(infrastructure.md §9) |
+## 3. 規約(ADR にしていない取り決め)
 
-**フォールバック(段階的)**:
-1. マッピングドメインで問題が出たら、当面は `https://altdrop-xxxx.a.run.app`(デフォルト URL)を正 URL として利用する(直接 IAP は run.app URL にも適用されるため機能は同一。URL の見た目だけ劣化)
-2. 恒久対応が必要になったら**外部 ALB(serverless NEG)を追加**する(単一サービスなので URL マップは default 1 本、IAP は Cloud Run 側のまま。旧設計の LB モジュールを流用可能)
+代替案の比較を伴わない、単なる取り決め。変更しても設計上のトレードオフは生じない。
 
-## 3. 確定済み決定事項一覧(理由付き)
-
-| # | 決定 | 内容 | 理由 |
-|---|---|---|---|
-| 1 | サービス構成 | **単一 Cloud Run サービス `altdrop`**(Hono)が「ダッシュボード SPA 静的配信 + `/api/*` 管理 API(Hono RPC)+ `/s/{siteId}/*` サイト配信」の全てを担う | IAP 直接統合 GA により LB 不要。パス分岐もアプリ内で完結。構成・コスト・運用の全面簡素化(§2) |
-| 2 | フロントエンド | Next.js 不採用。**Vite + React SPA を `apps/server` パッケージ内に同居**させ、`vite build` → `dist/public` を Hono の `serveStatic` で配信 | ダッシュボードは完全 CSR で SSR 不要。同一パッケージなので Hono RPC の型共有がビルド境界なしで完結 |
-| 3 | 公開方式 | パス方式。ただし**配信は別オリジン** `https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードは `https://altdrop.<domain>`) | 同一 Cloud Run サービスに 2 ドメインをマッピングし Host で振り分け。ワイルドカード証明書も ALB も不要のまま、アップロードされた JS をダッシュボード / API からオリジン分離できる。CSP `sandbox` は使わない(PoC で fetch / localStorage / SW が動かないため)— application.md §8 |
-| 4 | 独自ドメイン | **Cloud Run ドメインマッピング(Preview)**。ドメイン所有権確認(Search Console)が前提 | LB なしで独自ドメインを付与できる唯一の手段。Preview リスクはユーザーが受容(§2.1)。フォールバックあり |
-| 5 | 認証 | 全体 IAP(Google Workspace)。**Cloud Run 直接 IAP(`iap_enabled = true`、2026-03 GA)** | 追加コストなし・`run.app` 直接 URL も自動保護・OAuth クライアント管理が完全に不要(Google 管理クライアントが組織内限定を仕様として保証) |
-| 6 | IAP JWT の aud | `/projects/{PROJECT_NUMBER}/locations/asia-northeast1/services/altdrop`(**Cloud Run 直接 IAP 形式**。LB 経由の backendServices 形式ではない)。Terraform が組み立てて env `IAP_AUDIENCE` で注入 | 構成に依存する値をアプリから隔離。形式は公式ドキュメントで検証済み |
-| 7 | 認可判断 | IAP JWT(`x-goog-iap-jwt-assertion`)の検証結果のみを使用。`x-goog-authenticated-user-email` は参考情報 | 後者は構成によっては偽装リスクがあるため |
-| 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 組織内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
-| 9 | メタデータキー | kebab-case の 8 キー(`owner`, `created-at`, `expires-at`, `title`, `size-bytes`, `file-count`, `state`, `schema-version`)。定義は `packages/shared/src/meta-keys.ts` のみ | キー名の不一致は直接バグを生むため、単一の真実に集約 |
-| 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
-| 10a | 一覧の可視範囲 | **一覧は自分のサイトのみ**。scope=all(全サイト一覧)は `ADMIN_EMAILS` のみ。URL を知っていれば閲覧は組織内の誰でも可(IAP 内) | 「誰が何を公開中か」の一覧公開はプライバシー配慮で管理者限定に(ユーザー決定) |
-| 10b | 再デプロイ | **明示的な再デプロイ操作**(owner/admin のみ)で siteId(URL)維持のまま中身を差し替え。期限は now+30 日にリセット。**同名フォルダ/zip による自動上書きは不採用**(「同名だが別物」で既存サイトが黙って消える事故を防ぐ。通常アップロードは常に新 siteId) | URL を配り直さずに更新できる。更新意図が明示的で安全 |
-| 11 | アップロード | サーバー起点 resumable セッション + ブラウザからセッション URI へ直 PUT(8 MiB チャンク)。**ローカル/E2E は Hono のプロキシルート `/gcs-upload/*`(emulate 時のみ有効)経由が正** | Cloud Run の HTTP/1 32 MiB 制限を回避。署名不要のため fake-gcs-server でもそのまま動く。fake-gcs-server の CORS/preflight 不備が既知のため実ブラウザ直 PUT はローカルでは使わない |
-| 12 | セッション URI の扱い | bearer トークン相当: TLS 必須・ログ出力禁止・書込先は `staging/{siteId}/site.zip` 固定・`staging/` は age=1d ライフサイクルで自動削除 | セッション URI は保持者なら誰でも追加認証なしでアップロード可能(GCS 公式)。漏えい時の影響を staging 書込のみに限定 |
-| 13 | 認証エミュレーション | `AUTH_MODE=emulate` + `x-dev-user` ヘッダ(素の email)。`NODE_ENV=production` で emulate 起動は即エラー(フェイルクローズ) | 本番コードパスと明確に分離しつつ、E2E のユーザー切替を可能にする |
-| 14 | 期限管理 | デフォルト 30 日、延長上限 now+90 日。日次 batch(Cloud Run Jobs + Scheduler、JST 04:00)が削除 | 要件。batch の失敗は Cloud Monitoring アラートで検知(下記「非採用」の Custom-Time 代替) |
-| 15 | 環境 | dev / prd で GCP プロジェクト分離。リージョン asia-northeast1 | 要件 |
-| 16 | モノレポ | pnpm@11.3.0 + turbo。`apps/server`(Hono + Vite React SPA 同居)/ `apps/batch` / `packages/shared` / `e2e`(すべて pnpm workspace) | packageManager はローカル実測(pnpm 11.3.0)と一致させて固定。e2e を workspace に含める(旧設計の漏れをレビューで是正) |
-| 17 | サービスリソース | memory 2Gi / cpu 2 / **concurrency 16** / timeout 900s を単一サービスに適用 | zip 展開(finalize)が最重量処理。展開はプロセス内セマフォで同時 2 件に制限。zip 上限 100 MiB のため 2Gi で十分 |
-| 17b | アップロード上限 | zip 100 MiB / 展開後 512 MiB / 5,000 ファイル / 単一ファイル 100 MiB | 通常の静的サイトには十分。動画置き場化などの誤用を抑止(ユーザー決定) |
-| 17c | 監視通知先 | Cloud Monitoring アラートは **Slack** チャネルに通知 | ユーザー決定。初回のみコンソールでワークスペース連携が必要(infrastructure.md §8) |
-| 17d | Claude Code Action | 認証は **AWS Bedrock**(OIDC + IAM ロール)で Claude Sonnet を利用 | ユーザー決定。ANTHROPIC_API_KEY 不要、Bedrock 課金に統合(cicd.md §1.4) |
-| 18 | ブランチ運用 | GitLab Flow: main→dev 自動デプロイ、production→prd 自動デプロイ(昇格 PR 経由) | 要件 |
-| 19 | デプロイ分担 | CI はイメージ差し替えのみ。サービス設定(env / CPU / memory / concurrency / timeout)は Terraform 管理(`ignore_changes[image]` を service / job 両方に設定) | 二重管理の防止。初回はプレースホルダイメージで Terraform が作成 |
-| 20 | GitHub→GCP 認証 | WIF + **SA impersonation 方式**で統一(`sa-deploy` / `sa-terraform`) | Docker login 用 access_token の取得が確実。方式表記を全文書で統一 |
-| 21 | prd の terraform plan | main→production 昇格 PR 時のみ実行 | PR イベントの ref とブランチ制限の両立問題を回避し、運用も簡素になる。ブランチ→環境の強制は GitHub Environments で担保 |
-| 22 | ローカル開発 | 標準 Compose 仕様の `compose.yaml`(server + fake-gcs-server)。軽量モードは `pnpm dev`(Vite + Hono)+ fake-gcs コンテナのみ | Apple Container は Compose 未対応のため Container-Compose 経由で利用する旨を README に記載 |
-| 23 | 配信キャッシュ | 配信用メタ情報は LRU キャッシュ(TTL 60s)。DELETE 時に同一プロセスのキャッシュを invalidate。**本番マルチインスタンスでは削除後最大 60 秒配信が残存しうる(仕様)** | 配信レイテンシと GCS 読取コストの削減。E2E(単一インスタンス)では削除後即 404 が決定的に成立 |
+| 項目 | 内容 |
+|---|---|
+| リージョン | asia-northeast1(dev / prd は別 GCP プロジェクト) |
+| バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` |
+| メタデータキー | kebab-case の 8 キー。定義は `packages/shared/src/meta-keys.ts` のみが持つ |
+| モノレポ | pnpm@11.3.0 + turbo。`apps/server` / `apps/batch` / `packages/shared` / `packages/storage` / `e2e` |
+| サービスリソース | memory 2Gi / cpu 2 / concurrency 16 / timeout 900s。zip 展開はプロセス内セマフォで同時 2 件 |
+| 認証エミュレーション | `AUTH_MODE=emulate` + `x-dev-user`。`NODE_ENV=production` では起動時エラー(フェイルクローズ) |
+| デプロイ分担 | CI はイメージ差し替えのみ。サービス設定は Terraform 管理(`ignore_changes[image]`) |
+| 配信キャッシュ | メタ情報は TTL 60s / 上限 1000 件。DELETE 時に invalidate。**本番は削除後最大 60 秒配信が残存しうる(仕様)** |
 
 ## 4. アーキテクチャ図
 
@@ -182,23 +165,17 @@ DB を持たず、**GCS のオブジェクトそのものが唯一の状態**。
 | Logging / Monitoring | $0 | $0 | 無料枠(50GiB/月)内想定 |
 | **合計** | **約 $2** | **約 $2〜5** | **総計 約 $4〜7/月**。旧設計(ALB あり)の約 $45〜55/月から約 9 割削減 |
 
-## 10. 制約・非採用事項一覧
+## 10. 運用上の制約(既知)
 
-| 非採用 / 制約 | 理由 |
+設計判断そのものと却下した代替案は各 ADR の「検討した代替案」「結果」に記録している。ここには**運用時に踏みうる制約**だけを残す。
+
+| 制約 | 内容 |
 |---|---|
-| **Next.js(apps/web)** | ダッシュボードは完全 CSR で SSR 不要。Vite + React SPA を Hono が配信する方が構成・型共有・Docker イメージすべてが簡素 |
-| **外部 ALB(serverless NEG / URL マップ)** | IAP 直接統合 GA + 単一サービス化によりパス分岐・IAP の両方で LB が不要に。固定費約 $36.5/月を削減。将来ドメインマッピングが破綻した場合のフォールバックとしてのみ再検討(§2.1) |
-| **LB 経由 IAP(バックエンドサービス IAP)** | Cloud Run 直接 IAP を採用(両層同時設定は不可 — 公式検証済み)。OAuth brand/client 管理も不要になる |
-| **Custom-Time ライフサイクルによる削除セーフティネット** | 期限延長が `meta/{siteId}` のメタデータしか更新しないため、延長済みサイトの実体が旧期限で消えるデータ消失級の矛盾(レビュー指摘 4-3)。代替は batch 失敗の Monitoring アラート |
-| **Firestore / Cloud SQL** | 数百サイト規模のメタデータ管理に DB は過剰。GCS custom metadata + objects.list で十分 |
-| **sa-e2e / IAP プログラマティックアクセス / デプロイ後 ID トークンスモーク** | Google 管理 OAuth クライアントではプログラマティック認証が公式に不可(レビュー指摘 1-1 で検証済み)。デプロイ検証はリビジョン Ready 待ち + Monitoring で代替 |
-| **Cloud CDN** | IAP 保護対象との併用不可(キャッシュヒットが認証をバイパス) |
-| **署名付き URL(V4)アップロード** | ブラウザ再開制御が粗く、ローカル(fake-gcs-server)との相性が悪い。サーバー起点 resumable セッション方式を採用 |
-| **カナリア / 段階的リリース** | 組織内ツールかつ dev 環境での事前検証があるため即時 100% 切替。障害影響が大きくなったら再検討 |
-| **サイト同士の相互干渉** | 全サイトが配信オリジンを共有するため、サイト A の JS はサイト B のコンテンツ / storage にアクセスできる。組織内の全員が全サイトを URL で閲覧できる前提のため実害小と判断(application.md §8)。完全隔離が必要になったらワイルドカード方式へ移行 |
-| **IAP 保護下の外形監視(uptime check)** | プログラマティックアクセス不可と同根で実現不能。ログ / メトリクスベース監視で代替 |
-
----
+| サイト同士の相互干渉 | 全サイトが配信オリジンを共有するため、サイト A の JS はサイト B のコンテンツ / storage にアクセスできる([ADR-0008](../adr/0008-separate-site-serving-origin.md)) |
+| 外形監視ができない | IAP のプログラマティックアクセス不可の帰結。デプロイ後スモークも不可([ADR-0002](../adr/0002-direct-iap-on-cloud-run.md) / [ADR-0017](../adr/0017-monitoring-without-uptime-checks.md)) |
+| 削除の反映に最大 60 秒 | 配信メタキャッシュ(TTL 60s)による。E2E(単一インスタンス)では即時 404 |
+| 差し替え中の一時的な混在 | 再デプロイは上書き → stale 削除の順であり、アトミックではない([ADR-0011](../adr/0011-explicit-redeploy.md)) |
+| ドメインマッピングは Preview | 本番非推奨・asia-northeast1 で高レイテンシ報告。フォールバック手順は [ADR-0003](../adr/0003-cloud-run-domain-mapping.md) |
 
 ## Sources
 

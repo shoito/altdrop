@@ -8,27 +8,17 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({ open, message, onConfirm, onCancel }: ConfirmDialogProps) {
   if (!open) return null
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.3)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 100,
-      }}
-    >
-      <div className="panel" style={{ maxWidth: '24rem' }}>
+    <div className="dialog-backdrop">
+      <div className="dialog" role="dialog" aria-modal="true">
         <p>{message}</p>
-        <p style={{ textAlign: 'right' }}>
-          <button type="button" onClick={onCancel}>
+        <div className="dialog-actions">
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>
             キャンセル
           </button>
-          <button type="button" className="danger" onClick={onConfirm}>
+          <button type="button" className="btn btn-danger" onClick={onConfirm}>
             OK
           </button>
-        </p>
+        </div>
       </div>
     </div>
   )
