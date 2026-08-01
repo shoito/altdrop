@@ -342,7 +342,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 ## 5. GCS レイアウトとメタデータ
 
-単一バケット(環境別): **`altdrop-{env}-sites`**(env: dev / prod / local / e2e)
+単一バケット(環境別): **`altdrop-{env}-sites`**(env: dev / prd / local / e2e)
 
 | プレフィックス | 内容 | 生成者 / 削除者 |
 |---|---|---|
@@ -530,7 +530,7 @@ COPY --from=pruner /repo/out/json/ .
 RUN pnpm install --frozen-lockfile
 COPY --from=pruner /repo/out/full/ .
 RUN pnpm turbo run build --filter=@altdrop/server
-RUN pnpm deploy --filter=@altdrop/server --prod /out
+RUN pnpm deploy --filter=@altdrop/server --prd /out
 
 FROM node:24-slim AS runner
 WORKDIR /app

@@ -50,18 +50,18 @@
 | 7 | 認可判断 | IAP JWT(`x-goog-iap-jwt-assertion`)の検証結果のみを使用。`x-goog-authenticated-user-email` は参考情報 | 後者は構成によっては偽装リスクがあるため |
 | 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 社内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
 | 9 | メタデータキー | kebab-case の 8 キー(`owner`, `created-at`, `expires-at`, `title`, `size-bytes`, `file-count`, `state`, `schema-version`)。定義は `packages/shared/src/meta-keys.ts` のみ | キー名の不一致は直接バグを生むため、単一の真実に集約 |
-| 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prod / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
+| 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
 | 11 | アップロード | サーバー起点 resumable セッション + ブラウザからセッション URI へ直 PUT(8 MiB チャンク)。**ローカル/E2E は Hono のプロキシルート `/gcs-upload/*`(emulate 時のみ有効)経由が正** | Cloud Run の HTTP/1 32 MiB 制限を回避。署名不要のため fake-gcs-server でもそのまま動く。fake-gcs-server の CORS/preflight 不備が既知のため実ブラウザ直 PUT はローカルでは使わない |
 | 12 | セッション URI の扱い | bearer トークン相当: TLS 必須・ログ出力禁止・書込先は `staging/{siteId}/site.zip` 固定・`staging/` は age=1d ライフサイクルで自動削除 | セッション URI は保持者なら誰でも追加認証なしでアップロード可能(GCS 公式)。漏えい時の影響を staging 書込のみに限定 |
 | 13 | 認証エミュレーション | `AUTH_MODE=emulate` + `x-dev-user` ヘッダ(素の email)。`NODE_ENV=production` で emulate 起動は即エラー(フェイルクローズ) | 本番コードパスと明確に分離しつつ、E2E のユーザー切替を可能にする |
 | 14 | 期限管理 | デフォルト 30 日、延長上限 now+90 日。日次 batch(Cloud Run Jobs + Scheduler、JST 04:00)が削除 | 要件。batch の失敗は Cloud Monitoring アラートで検知(下記「非採用」の Custom-Time 代替) |
-| 15 | 環境 | dev / prod で GCP プロジェクト分離。リージョン asia-northeast1 | 要件 |
+| 15 | 環境 | dev / prd で GCP プロジェクト分離。リージョン asia-northeast1 | 要件 |
 | 16 | モノレポ | pnpm@11.3.0 + turbo。`apps/server`(Hono + Vite React SPA 同居)/ `apps/batch` / `packages/shared` / `e2e`(すべて pnpm workspace) | packageManager はローカル実測(pnpm 11.3.0)と一致させて固定。e2e を workspace に含める(旧設計の漏れをレビューで是正) |
 | 17 | サービスリソース | memory 4Gi / cpu 2 / **concurrency 16** / timeout 900s を単一サービスに適用 | zip 展開(finalize)が最重量処理のため旧 api 相当の設定を採用。展開はプロセス内セマフォで同時 2 件に制限 |
-| 18 | ブランチ運用 | GitLab Flow: main→dev 自動デプロイ、production→prod 自動デプロイ(昇格 PR 経由) | 要件 |
+| 18 | ブランチ運用 | GitLab Flow: main→dev 自動デプロイ、production→prd 自動デプロイ(昇格 PR 経由) | 要件 |
 | 19 | デプロイ分担 | CI はイメージ差し替えのみ。サービス設定(env / CPU / memory / concurrency / timeout)は Terraform 管理(`ignore_changes[image]` を service / job 両方に設定) | 二重管理の防止。初回はプレースホルダイメージで Terraform が作成 |
 | 20 | GitHub→GCP 認証 | WIF + **SA impersonation 方式**で統一(`sa-deploy` / `sa-terraform`) | Docker login 用 access_token の取得が確実。方式表記を全文書で統一 |
-| 21 | prod の terraform plan | main→production 昇格 PR 時のみ実行 | PR イベントの ref とブランチ制限の両立問題を回避し、運用も簡素になる。ブランチ→環境の強制は GitHub Environments で担保 |
+| 21 | prd の terraform plan | main→production 昇格 PR 時のみ実行 | PR イベントの ref とブランチ制限の両立問題を回避し、運用も簡素になる。ブランチ→環境の強制は GitHub Environments で担保 |
 | 22 | ローカル開発 | 標準 Compose 仕様の `compose.yaml`(server + fake-gcs-server)。軽量モードは `pnpm dev`(Vite + Hono)+ fake-gcs コンテナのみ | Apple Container は Compose 未対応のため Container-Compose 経由で利用する旨を README に記載 |
 | 23 | 配信キャッシュ | 配信用メタ情報は LRU キャッシュ(TTL 60s)。DELETE 時に同一プロセスのキャッシュを invalidate。**本番マルチインスタンスでは削除後最大 60 秒配信が残存しうる(仕様)** | 配信レイテンシと GCS 読取コストの削減。E2E(単一インスタンス)では削除後即 404 が決定的に成立 |
 
@@ -73,7 +73,7 @@ flowchart LR
     SPA["ダッシュボード SPA<br/>(Vite + React)"]
   end
 
-  subgraph GCP["GCP プロジェクト(dev / prod, asia-northeast1)"]
+  subgraph GCP["GCP プロジェクト(dev / prd, asia-northeast1)"]
     DM["ドメインマッピング(Preview)<br/>altdrop.&lt;domain&gt;"]
     IAP["IAP(Cloud Run 直接統合)<br/>Google Workspace 組織内限定"]
     subgraph RUN["Cloud Run service: altdrop(Hono, port 8787)"]
@@ -104,11 +104,11 @@ flowchart LR
 | Terraform | 全 GCP リソース(Cloud Run 設定・IAP・ドメインマッピング・GCS・監視・WIF)。イメージタグのみ CI 管理 |
 | GitHub Actions | CI(lint/型/テスト/E2E)、イメージ build & デプロイ、terraform plan/apply、Claude Code レビュー、ロールバック |
 
-## 6. コスト概算(月額、dev + prod 合計、asia-northeast1)
+## 6. コスト概算(月額、dev + prd 合計、asia-northeast1)
 
 前提: 社内利用(〜100 人)、サイト 100 件・計 50GB/環境、転送 10GB/月、min_instances=0(コールドスタート数秒を許容)。
 
-| 項目 | dev | prod | 備考 |
+| 項目 | dev | prd | 備考 |
 |---|---|---|---|
 | Cloud Run(altdrop) | $0〜1 | $0〜3 | リクエスト課金のみ。min_instances=1 にする場合 +$10〜15 |
 | Cloud Run Jobs(batch) | 〜$0 | 〜$0 | 日次数分 |

@@ -2,7 +2,7 @@
 
 最終更新: 2026-08-01 / ステータス: 承認済み設計
 
-単一 Cloud Run サービス構成(apps/server + apps/batch)。GitLab Flow(main → dev / production → prod)。WIF は **SA impersonation 方式**で統一([infrastructure.md](./infrastructure.md) §9)。
+単一 Cloud Run サービス構成(apps/server + apps/batch)。GitLab Flow(main → dev / production → prd)。WIF は **SA impersonation 方式**で統一([infrastructure.md](./infrastructure.md) §9)。
 
 ---
 
@@ -11,7 +11,7 @@
 | ファイル | トリガー | 役割 |
 |---|---|---|
 | `ci.yml` | `pull_request` | lint / typecheck / unit / build / E2E(Playwright) |
-| `deploy.yml` | `push`(main → dev、production → prod) | イメージ build & push → Cloud Run service / job 更新 |
+| `deploy.yml` | `push`(main → dev、production → prd) | イメージ build & push → Cloud Run service / job 更新 |
 | `terraform.yml` | `pull_request`(paths: `terraform/**`)/ `push`(main・production、paths: `terraform/**`) | plan(PR)/ apply(push) |
 | `claude.yml` | `issue_comment` / `pull_request_review_comment` 等 | `@claude` メンション対応 |
 | `claude-review.yml` | `pull_request` | Claude Code Action による自動コードレビュー |
@@ -67,12 +67,12 @@ on:
   workflow_dispatch: {}
 permissions: { contents: read, id-token: write }
 concurrency:
-  group: deploy-${{ github.ref_name == 'production' && 'prod' || 'dev' }}
+  group: deploy-${{ github.ref_name == 'production' && 'prd' || 'dev' }}
   cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: ${{ github.ref_name == 'production' && 'prod' || 'dev' }}
+    environment: ${{ github.ref_name == 'production' && 'prd' || 'dev' }}
     steps:
       - uses: actions/checkout@v7
       - uses: google-github-actions/auth@v3
@@ -122,12 +122,12 @@ on:
 | 状況 | 実行内容 | environment |
 |---|---|---|
 | PR(base = main) | `fmt -check` / `validate` / **plan(dev のみ)** → 結果を PR コメント | dev |
-| PR(base = production、昇格 PR) | **plan(prod)** → PR コメント | prod-plan |
+| PR(base = production、昇格 PR) | **plan(prd)** → PR コメント | prd-plan |
 | push main | apply(dev) | dev |
-| push production | apply(prod)(**required reviewers による承認後**) | prod |
+| push production | apply(prd)(**required reviewers による承認後**) | prd |
 
-- 実行ディレクトリは `terraform/environments/{dev,prod}`(`working-directory` 指定)
-- **PR で prod plan を無条件実行しない**(WIF の attribute_condition はリポジトリ一致のみで、ブランチ → 環境の強制は GitHub Environments 側で担保するため、prod の認証情報に触れる機会自体を昇格 PR に限定する — レビュー指摘 5-2 の解決)
+- 実行ディレクトリは `terraform/environments/{dev,prd}`(`working-directory` 指定)
+- **PR で prd plan を無条件実行しない**(WIF の attribute_condition はリポジトリ一致のみで、ブランチ → 環境の強制は GitHub Environments 側で担保するため、prd の認証情報に触れる機会自体を昇格 PR に限定する — レビュー指摘 5-2 の解決)
 
 ### 1.4 claude.yml / claude-review.yml(Claude Code Action)
 
@@ -180,15 +180,15 @@ jobs:
 ## 2. GitLab Flow 運用
 
 ```
-feature/* ──PR──▶ main(= dev 環境へ自動デプロイ)──昇格PR──▶ production(= prod へ自動デプロイ)
+feature/* ──PR──▶ main(= dev 環境へ自動デプロイ)──昇格PR──▶ production(= prd へ自動デプロイ)
 hotfix/*  ──PR──▶ production ──back-merge PR──▶ main
 ```
 
 | 操作 | 手順 |
 |---|---|
 | 通常開発 | `feature/*` → PR → CI green + レビュー → squash merge → main push で dev 自動デプロイ |
-| リリース(昇格) | **PR 方式**: `gh pr create --base production --head main`(カスタムコマンド `/release`)。差分コミット一覧を本文に自動記載。merge は **merge commit**(squash しない — main と production の履歴対応を保つ)。merge → prod 自動デプロイ(Environment `prod` の required reviewers が最終ゲート) |
-| hotfix | production から `hotfix/*` を切る → PR → production merge(prod デプロイ)→ **back-merge PR(production → main)を即座に作成**(dev への取り込み漏れ防止) |
+| リリース(昇格) | **PR 方式**: `gh pr create --base production --head main`(カスタムコマンド `/release`)。差分コミット一覧を本文に自動記載。merge は **merge commit**(squash しない — main と production の履歴対応を保つ)。merge → prd 自動デプロイ(Environment `prd` の required reviewers が最終ゲート) |
+| hotfix | production から `hotfix/*` を切る → PR → production merge(prd デプロイ)→ **back-merge PR(production → main)を即座に作成**(dev への取り込み漏れ防止) |
 | ブランチ保護 | main: PR 必須 + CI 必須。production: PR 必須 + CI 必須 + 直接 push 禁止(管理者含む) |
 
 ### GitHub Environments / シークレット・変数
@@ -196,8 +196,8 @@ hotfix/*  ──PR──▶ production ──back-merge PR──▶ main
 | Environment | 保護 | vars | secrets |
 |---|---|---|---|
 | `dev` | なし(deployment branch: main) | `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` | – |
-| `prod` | **required reviewers** + deployment branch: production | 同上(prod プロジェクトの値) | – |
-| `prod-plan` | なし(昇格 PR の plan 専用。ブランチ制限なし) | prod の `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `TERRAFORM_SA` | – |
+| `prd` | **required reviewers** + deployment branch: production | 同上(prd プロジェクトの値) | – |
+| `prd-plan` | なし(昇格 PR の plan 専用。ブランチ制限なし) | prd の `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `TERRAFORM_SA` | – |
 | (repo レベル) | – | – | `CLAUDE_CODE_OAUTH_TOKEN` |
 
 WIF のため GCP のキーシークレットは一切保存しない。
@@ -361,7 +361,7 @@ export default defineConfig({
 ## 5. リリース検証
 
 - デプロイ成功 = `deploy-cloudrun@v3` が新リビジョン Ready を確認(startup probe `/healthz` 通過)
-- IAP 保護下では外形監視・プログラマティックスモークが不可のため、デプロイ後の一次確認は**人間がブラウザで** dev / prod を開く。継続監視は Monitoring アラート(5xx 率・レイテンシ・batch 失敗 — infrastructure.md §8)
+- IAP 保護下では外形監視・プログラマティックスモークが不可のため、デプロイ後の一次確認は**人間がブラウザで** dev / prd を開く。継続監視は Monitoring アラート(5xx 率・レイテンシ・batch 失敗 — infrastructure.md §8)
 
 ## 6. デプロイ失敗時(自動セーフティ)
 
@@ -378,7 +378,7 @@ gcloud run services update-traffic altdrop --region asia-northeast1 \
   --to-revisions=altdrop-00042-abc=100
 ```
 
-これを `rollback.yml`(`workflow_dispatch`、inputs: `environment` / `revision`(省略時は現行の 1 つ前))として実装し、`gh workflow run rollback.yml -f environment=prod -f revision=...` で実行可能にする(Environment `prod` の承認は掛かる)。
+これを `rollback.yml`(`workflow_dispatch`、inputs: `environment` / `revision`(省略時は現行の 1 つ前))として実装し、`gh workflow run rollback.yml -f environment=prd -f revision=...` で実行可能にする(Environment `prd` の承認は掛かる)。
 
 二次対応(必須): production に revert PR を出して**コードと稼働リビジョンを一致させる**。revert デプロイ後に `--to-latest` へ戻す(トラフィック固定のまま放置すると以後のデプロイが反映されない)。
 

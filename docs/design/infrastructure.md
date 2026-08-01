@@ -2,7 +2,7 @@
 
 最終更新: 2026-08-01 / ステータス: 承認済み設計
 
-単一 Cloud Run サービス `altdrop` + IAP 直接統合 + ドメインマッピング(Preview)構成。**外部 ALB は廃止**(経緯とフォールバックは [overview.md](./overview.md) §2)。リージョンは **asia-northeast1**、環境は dev / prod で**別 GCP プロジェクト**。
+単一 Cloud Run サービス `altdrop` + IAP 直接統合 + ドメインマッピング(Preview)構成。**外部 ALB は廃止**(経緯とフォールバックは [overview.md](./overview.md) §2)。リージョンは **asia-northeast1**、環境は dev / prd で**別 GCP プロジェクト**。
 
 ---
 
@@ -47,11 +47,11 @@ terraform/
     │   ├── main.tf             # モジュール呼び出し
     │   ├── variables.tf / outputs.tf
     │   └── terraform.tfvars    # project_id, project_number, domain, workspace_domain 等
-    └── prod/                   # dev と同一構成・tfvars のみ差分
+    └── prd/                   # dev と同一構成・tfvars のみ差分
 ```
 
 - **state**: 各環境プロジェクト内 `altdrop-{env}-tfstate`(versioning 有効、`public_access_prevention = "enforced"`)。環境間で完全分離(workspace 不使用)
-- dev / prod の差分は tfvars のみ。モジュールに環境分岐ロジックを持ち込まない
+- dev / prd の差分は tfvars のみ。モジュールに環境分岐ロジックを持ち込まない
 - プロバイダ: `hashicorp/google` を `~>` で固定(`iap_enabled` 対応バージョン以上)。`required_version` も固定
 
 ## 3. モジュール別 主要 Terraform リソース
@@ -229,7 +229,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 
 注意点:
 1. `google_iap_web_cloud_run_service_iam_member` の `project` は**プロジェクト番号**を渡す(project_id だと apply は通るが実アクセスが拒否される既知事象)
-2. dev / prod プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは Google 管理クライアントが使えない)
+2. dev / prd プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは Google 管理クライアントが使えない)
 3. OAuth 同意画面・brand・client は**一切作らない**(Admin API 廃止済み。Google 管理クライアントが組織内限定を保証)
 4. **プログラマティックアクセス(SA の ID トークンで IAP 通過)は不可** — sa-e2e・デプロイ後 ID トークンスモーク・uptime check は設計に含めない。デプロイ検証はリビジョン Ready 待ち + Monitoring(§8)
 
@@ -269,20 +269,20 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 - `attribute_condition = "assertion.repository == \"<org>/altdrop\""`(必須。自リポジトリ限定)
 - `google_service_account_iam_member` で principalSet に `roles/iam.workloadIdentityUser` を付与(sa-deploy / sa-terraform)
 - GitHub Actions 側は `google-github-actions/auth@v3` に `workload_identity_provider` + `service_account` を渡す(Docker login 用 `token_format: access_token` が確実に取れる)
-- **ブランチ→環境の強制は WIF の ref 条件ではなく GitHub Environments(deployment branch 制限 + prod の required reviewers)で担保**する(PR イベントの ref `refs/pull/N/merge` と ref 条件が両立しないため — レビュー指摘 5-2。prod の terraform plan は昇格 PR 時のみ実行: [cicd.md](./cicd.md) §3)
+- **ブランチ→環境の強制は WIF の ref 条件ではなく GitHub Environments(deployment branch 制限 + prd の required reviewers)で担保**する(PR イベントの ref `refs/pull/N/merge` と ref 条件が両立しないため — レビュー指摘 5-2。prd の terraform plan は昇格 PR 時のみ実行: [cicd.md](./cicd.md) §3)
 
 ---
 
 ## 10. bootstrap 手順(初回構築、番号付き)
 
-前提: dev / prod の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。
+前提: dev / prd の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。
 
 1. **terraform/bootstrap をローカル state で apply**(環境ごと): `altdrop-{env}-tfstate` バケットと最低限の API を作成
 2. **ドメイン所有権確認**: Search Console でベースドメインを TXT レコードで確認 → **sa-terraform を確認済み所有者に追加**(§4.2。sa-terraform は先に手動作成するか、この手順を 4 の後に回して 2 段階 apply でもよい)
 3. `terraform/environments/{env}` の `backend.tf` を tfstate バケットに向け、`terraform init`
 4. **`terraform apply`(1 回目)**: 全リソース作成。Cloud Run service / job は**プレースホルダイメージ**(`us-docker.pkg.dev/cloudrun/container/hello`)で作成される(`ignore_changes[image]` を service / job 両方に設定済みのため、以後 Terraform はイメージに触れない)
 5. **DNS 登録**: domain-mapping の `resource_records` 出力(CNAME `ghs.googlehosted.com`)を DNS に登録。証明書プロビジョニング完了(マッピングのステータスが Ready)まで待つ
-6. **GitHub 設定**: Environments(dev / prod / prod-plan)に `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` を登録([cicd.md](./cicd.md) §4)
+6. **GitHub 設定**: Environments(dev / prd / prd-plan)に `GCP_PROJECT_ID` / `GCP_REGION` / `WIF_PROVIDER` / `DEPLOY_SA` / `TERRAFORM_SA` を登録([cicd.md](./cicd.md) §4)
 7. **初回 deploy.yml 実行**(main へ push または手動 dispatch): server / batch イメージを build & push し、service / job のイメージを差し替え(鶏卵問題の解決 — レビュー指摘 5-4)
 8. **★IAP サインイン検証(必須)**: ブラウザで `https://altdrop.<domain>/` を開き、**マッピングドメイン経由で IAP の Google サインインが完走してダッシュボードが表示される**ことを確認(Preview のドメインマッピング × 直接 IAP の組合せは公式未検証のため、この確認が採用可否の最終ゲート)。あわせて `run.app` URL でも IAP が強制されることを確認
 9. **応答性能確認**: マッピングドメイン経由の TTFB を数回計測し、`run.app` 直と比べて許容範囲(目安 +200ms 以内)であることを確認
@@ -295,7 +295,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 
 ALB 廃止により固定費がゼロになった。詳細は [overview.md](./overview.md) §6。
 
-| 項目 | dev | prod |
+| 項目 | dev | prd |
 |---|---|---|
 | Cloud Run(service + job) | $0〜1 | $0〜3 |
 | GCS(50GB) | $1.2 | $1.2 |
