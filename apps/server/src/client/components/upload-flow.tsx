@@ -50,14 +50,30 @@ export function UploadFlow({
         </div>
       )}
       <DropZone disabled={busy} onFolder={onFolder} onZip={onZip} onError={onError} />
-      {phase.step === 'zipping' && <p className="muted">zip を作成しています…</p>}
+      {phase.step === 'zipping' && (
+        <p className="muted" role="status">
+          zip を作成しています…
+        </p>
+      )}
       {phase.step === 'uploading' && (
         <div>
-          <p className="muted">
-            アップロード中 <span className="data">{formatBytes(phase.sent)}</span> /{' '}
-            <span className="data">{formatBytes(phase.total)}</span>
+          {/* The byte counter is hidden from the live region so the phase is
+              announced once; the progress bar carries the moving value. */}
+          <p className="muted" role="status">
+            アップロード中{' '}
+            <span aria-hidden="true">
+              <span className="data">{formatBytes(phase.sent)}</span> /{' '}
+              <span className="data">{formatBytes(phase.total)}</span>
+            </span>
           </p>
-          <div className="progress">
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label="アップロードの進捗"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.floor((phase.sent / phase.total) * 100)}
+          >
             <div
               className="progress-bar"
               style={{ width: `${Math.floor((phase.sent / phase.total) * 100)}%` }}
@@ -67,15 +83,18 @@ export function UploadFlow({
       )}
       {phase.step === 'finalizing' && (
         <div>
-          <p className="muted">公開処理中…</p>
-          {/* extraction cannot report progress, so the bar stays indeterminate */}
-          <div className="progress is-indeterminate">
+          <p className="muted" role="status">
+            公開処理中…
+          </p>
+          {/* extraction cannot report progress, so the bar stays indeterminate
+              and reports no value */}
+          <div className="progress is-indeterminate" role="progressbar" aria-label="公開処理">
             <div className="progress-bar" />
           </div>
         </div>
       )}
       {phase.step === 'done' && (
-        <div className="ticket">
+        <div className="ticket" role="status">
           <span className="eyebrow">引換番号</span>
           <a className="ticket-url" href={phase.url} target="_blank" rel="noreferrer">
             {phase.url}
@@ -94,7 +113,7 @@ export function UploadFlow({
         </div>
       )}
       {phase.step === 'error' && (
-        <div className="banner banner-error">
+        <div className="banner banner-error" role="alert">
           <p className="banner-message">{phase.message}</p>
           <button type="button" className="btn btn-secondary" onClick={onReset}>
             閉じる

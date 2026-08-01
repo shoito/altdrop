@@ -200,6 +200,8 @@ Spacing follows a 4px scale (4 / 8 / 16 / 24 / 40). Related controls sit 8px apa
 
 The ledger is a table, not cards. A table lets a person compare expiry dates down a column, which is the single most common thing they do here; cards would destroy that alignment. Columns run in the order a person needs them: what it is, where it is, when it was taken in, when it dies, how big it is, what you can do about it. **Owner is shown only in the admin view (`/all`)** — in a person's own ledger every row is theirs, so the column would cost width and say nothing.
 
+The table is used only at widths where its columns fit. Below 720px the ledger stacks into one block per site, ordered title → time remaining → URL → actions, and each field carries its own printed label in place of the header row. This does not contradict the rule above: column alignment is worth having only when the columns are actually on screen, and a horizontal scroller buys alignment by hiding the expiry and the row actions off the right edge — trading away the one thing this design must always keep readable. When the columns cannot all be seen, stop pretending to be a table.
+
 ## Elevation & Depth
 
 The design is flat and stays flat. Hierarchy comes from **tonal layers and hairlines**: white surfaces on Ledger Paper, separated by 1px Rule. There is no shadow on cards, panels, tables or buttons.

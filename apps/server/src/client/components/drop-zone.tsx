@@ -29,16 +29,23 @@ export function DropZone({ disabled, onFolder, onZip, onError }: DropZoneProps) 
     try {
       const dropped = await collectDroppedFiles(e.dataTransfer.items)
       if (dropped.length === 0) {
-        onError('ファイルが見つかりませんでした。')
+        onError(
+          'ドロップされたものにファイルが含まれていませんでした。サイトのフォルダごと、または zip をドロップしてください。',
+        )
         return
       }
       if (dropped.length === 1 && dropped[0] && !dropped[0].path.includes('/')) {
-        onError('単一ファイルは .zip のみ受け付けます。フォルダか zip を投下してください。')
+        onError(
+          'ファイル 1 つだけでは公開できません。サイトのフォルダごと、または zip をドロップしてください。',
+        )
         return
       }
       onFolder(dropped)
     } catch (err) {
-      onError(String(err))
+      console.error(err)
+      onError(
+        'ドロップされた内容を読み取れませんでした。「フォルダを選択」から選び直してください。',
+      )
     }
   }
 

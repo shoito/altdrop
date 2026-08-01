@@ -252,9 +252,11 @@
         border: 1px solid var(--color-error);
         color: var(--color-error);
       }
+      /* the dismiss/cancel control follows the sentence it belongs to; pushing
+         it to the far edge of a wide banner breaks the pairing */
       .banner-message {
         margin: 0;
-        margin-right: auto;
+        max-width: 68ch;
       }
 
       /* progress */
@@ -347,10 +349,14 @@
       .ledger tbody tr:last-child td {
         border-bottom: none;
       }
-      .cell-title {
+      /* The title is the one column that may wrap, so it absorbs the slack and
+         keeps the trailing expiry and actions on screen. Needs to outrank
+         `.ledger td`'s nowrap, and `anywhere` (not `break-word`) so the column
+         can actually shrink below its longest word. */
+      .ledger td.cell-title {
         font: var(--type-body-sm);
         white-space: normal;
-        word-break: break-word;
+        overflow-wrap: anywhere;
       }
       .cell-owner {
         color: var(--color-secondary);
@@ -385,9 +391,15 @@
       .cell-expiring.is-final {
         color: var(--color-error);
       }
+      /* row actions stay on one line so the eye can run down the column */
       .row-actions {
         display: flex;
         gap: var(--space-sm);
+      }
+      /* reserve the width of the "copied" label so the columns beside it do
+         not shift for the two seconds the confirmation is shown */
+      .btn-copy {
+        min-width: 9em;
       }
 
       /* badge — the only pill */
@@ -401,13 +413,9 @@
         letter-spacing: var(--type-label-caps-tracking);
       }
 
+      /* an empty ledger is one line of guidance, not a panel of empty height */
       .empty {
         margin: 0;
-        padding: var(--space-xl);
-        text-align: center;
-        background: var(--color-surface);
-        border: 1px solid var(--color-border);
-        border-radius: var(--rounded-md);
         font: var(--type-body-sm);
         color: var(--color-secondary);
       }
@@ -434,6 +442,10 @@
         flex-direction: column;
         gap: var(--space-md);
       }
+      .dialog-title {
+        margin: 0;
+        font: var(--type-h2);
+      }
       .dialog p {
         margin: 0;
         font: var(--type-body-md);
@@ -442,6 +454,11 @@
         display: flex;
         justify-content: flex-end;
         gap: var(--space-sm);
+      }
+      /* inside the confirmation the destructive verb is the lead action, so it
+         carries a Void Red rule while cancel keeps the plain hairline */
+      .dialog-actions .btn-danger {
+        border-color: var(--color-error);
       }
 
       /* help */
@@ -465,6 +482,93 @@
       /* text links */
       a {
         color: var(--color-primary);
+      }
+
+      /* Below the width the columns need, the ledger stops being a table and
+         becomes one block per site. Column alignment only earns its keep while
+         the columns are on screen; a horizontal scroller would hide the expiry,
+         which is the one thing that must always be readable. */
+      @media (max-width: 720px) {
+        .ledger-wrap {
+          border: none;
+          border-radius: 0;
+          overflow-x: visible;
+          background: transparent;
+        }
+        .ledger,
+        .ledger tbody,
+        .ledger tr,
+        .ledger td {
+          display: block;
+        }
+        .ledger {
+          min-width: 0;
+          background: transparent;
+        }
+        /* the header row is gone, so each cell carries its own field name */
+        .ledger thead {
+          display: none;
+        }
+        .ledger tr {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: var(--space-sm) var(--space-md);
+          padding: var(--space-md);
+          background: var(--color-surface);
+          border: 1px solid var(--color-border);
+          border-radius: var(--rounded-md);
+        }
+        .ledger tr + tr {
+          margin-top: var(--space-md);
+        }
+        .ledger td {
+          grid-column: 1 / -1;
+          padding: 0;
+          border-bottom: none;
+          white-space: normal;
+          overflow-wrap: anywhere;
+        }
+        .ledger td[data-label]::before {
+          content: attr(data-label);
+          display: block;
+          margin-bottom: var(--space-xs);
+          font: var(--type-label-caps);
+          letter-spacing: var(--type-label-caps-tracking);
+          color: var(--color-secondary);
+        }
+        /* title, then time remaining, then the URL, then what you can do */
+        .ledger .col-title {
+          order: 1;
+          font: var(--type-h2);
+        }
+        .ledger .col-owner {
+          order: 2;
+        }
+        .ledger .col-expiry {
+          order: 3;
+        }
+        .ledger .col-url {
+          order: 4;
+        }
+        .ledger .col-created {
+          order: 5;
+          grid-column: span 1;
+        }
+        .ledger .col-size {
+          order: 6;
+          grid-column: span 1;
+        }
+        .ledger .col-actions {
+          order: 7;
+        }
+        .ledger .cell-expiring {
+          padding: var(--space-sm);
+          border-radius: var(--rounded-sm);
+        }
+        .cell-url,
+        .row-actions {
+          flex-wrap: wrap;
+        }
       }
 
       @media (max-width: 640px) {

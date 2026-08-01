@@ -1,5 +1,6 @@
 import { CSRF_HEADER } from '@altdrop/shared/schemas'
 import { hcWithType } from '../../server/rpc'
+import { apiErrorMessage } from './messages'
 
 // Same-origin RPC client. The CSRF header is attached to every request (§8).
 // A 401 means the IAP session expired: reload to re-enter the IAP auth flow.
@@ -19,11 +20,14 @@ export const api = hcWithType('/', {
   fetch: reloadingFetch,
 }).api
 
+/** Read the server's error code and return the sentence shown to the person. */
 export async function readErrorMessage(res: Response): Promise<string> {
+  let code = `http_${res.status}`
   try {
     const body = (await res.json()) as { error?: string }
-    return body.error ?? `HTTP ${res.status}`
+    if (body.error) code = body.error
   } catch {
-    return `HTTP ${res.status}`
+    // Non-JSON body (proxy error page); the status code stands in.
   }
+  return apiErrorMessage(code)
 }

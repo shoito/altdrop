@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, readErrorMessage } from '../lib/api-client'
 import { expiryLevel, formatBytes, formatCountdown, formatDate } from '../lib/format'
+import { userError, userMessage } from '../lib/messages'
 import { ConfirmDialog } from './confirm-dialog'
 
 interface SiteTableProps {
@@ -12,16 +13,19 @@ interface SiteTableProps {
   onRedeploy: (site: SiteSummary) => void
 }
 
+const ACTION_FAILED = '操作を完了できませんでした。通信状況を確認して、もう一度お試しください。'
+
 export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
   const queryClient = useQueryClient()
   const [confirmTarget, setConfirmTarget] = useState<SiteSummary | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [copiedSiteId, setCopiedSiteId] = useState<string | null>(null)
 
   const sitesQuery = useQuery({
     queryKey: ['sites', scope],
     queryFn: async () => {
       const res = await api.sites.$get({ query: { scope } })
-      if (!res.ok) throw new Error(await readErrorMessage(res))
+      if (!res.ok) throw userError(await readErrorMessage(res))
       return (await res.json()).sites
     },
     refetchInterval: 30_000,
@@ -35,26 +39,35 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
         param: { siteId },
         json: { extendDays: DEFAULT_EXPIRY_DAYS },
       })
-      if (!res.ok) throw new Error(await readErrorMessage(res))
+      if (!res.ok) throw userError(await readErrorMessage(res))
     },
     onSuccess: invalidate,
-    onError: (err) => setActionError(String(err)),
+    onError: (err) => setActionError(userMessage(err, ACTION_FAILED)),
   })
 
   const deleteMutation = useMutation({
     mutationFn: async (siteId: string) => {
       const res = await api.sites[':siteId'].$delete({ param: { siteId } })
-      if (!res.ok) throw new Error(await readErrorMessage(res))
+      if (!res.ok) throw userError(await readErrorMessage(res))
     },
     onSuccess: invalidate,
-    onError: (err) => setActionError(String(err)),
+    onError: (err) => setActionError(userMessage(err, ACTION_FAILED)),
   })
+
+  // Same momentary confirmation as the claim ticket's copy button.
+  function copyUrl(site: SiteSummary) {
+    navigator.clipboard.writeText(site.url)
+    setCopiedSiteId(site.siteId)
+    setTimeout(() => setCopiedSiteId((id) => (id === site.siteId ? null : id)), 2000)
+  }
 
   if (sitesQuery.isPending) return <p className="muted">読み込み中…</p>
   if (sitesQuery.isError)
     return (
-      <div className="banner banner-error">
-        <p className="banner-message">一覧の取得に失敗しました: {String(sitesQuery.error)}</p>
+      <div className="banner banner-error" role="alert">
+        <p className="banner-message">
+          サイト一覧を読み込めませんでした。ページを再読み込みしてください。
+        </p>
       </div>
     )
 
@@ -64,12 +77,18 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
   return (
     <>
       {actionError && (
-        <div className="banner banner-error">
+        <div className="banner banner-error" role="alert">
           <p className="banner-message">{actionError}</p>
         </div>
       )}
       {sites.length === 0 ? (
-        <p className="empty">サイトはまだありません。</p>
+        // One line, not a panel: the empty ledger should point at the next
+        // action and the custody rule, then get out of the way.
+        <p className="empty">
+          {scope === 'mine'
+            ? 'まだ預かっているサイトはありません。フォルダか zip をドロップすると 30 日間公開されます。'
+            : '公開中のサイトはありません。'}
+        </p>
       ) : (
         <div className="ledger-wrap">
           <table className="ledger">
@@ -99,10 +118,12 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
                       : 'col-expiry'
                 return (
                   <tr key={site.siteId}>
-                    <td className="cell-title">
+                    {/* data-label carries the column name into the stacked
+                        layout, where the header row is gone. */}
+                    <td className="col-title cell-title">
                       {site.title} {uploading && <span className="badge">アップロード中</span>}
                     </td>
-                    <td>
+                    <td className="col-url" data-label="URL">
                       {uploading ? (
                         <span className="muted">-</span>
                       ) : (
@@ -118,24 +139,32 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
                           </a>
                           <button
                             type="button"
-                            className="btn btn-secondary"
-                            onClick={() => navigator.clipboard.writeText(site.url)}
+                            className="btn btn-secondary btn-copy"
+                            onClick={() => copyUrl(site)}
                           >
-                            コピー
+                            {copiedSiteId === site.siteId ? 'コピーしました' : 'コピー'}
                           </button>
                         </span>
                       )}
                     </td>
-                    {scope === 'all' && <td className="cell-owner">{site.owner}</td>}
-                    <td>{formatDate(site.createdAt)}</td>
-                    <td className={expiryClass}>
+                    {scope === 'all' && (
+                      <td className="col-owner cell-owner" data-label="所有者">
+                        {site.owner}
+                      </td>
+                    )}
+                    <td className="col-created" data-label="作成日">
+                      {formatDate(site.createdAt)}
+                    </td>
+                    <td className={expiryClass} data-label="期限">
                       <span className="cell-expiry">
                         <span>{formatCountdown(site.expiresAt)}</span>
                         <span className="expiry-date">{formatDate(site.expiresAt)}</span>
                       </span>
                     </td>
-                    <td>{formatBytes(site.sizeBytes)}</td>
-                    <td>
+                    <td className="col-size" data-label="サイズ">
+                      {formatBytes(site.sizeBytes)}
+                    </td>
+                    <td className="col-actions">
                       {canModify(site) && !uploading && (
                         <span className="row-actions">
                           <button
@@ -175,7 +204,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
       )}
       <ConfirmDialog
         open={confirmTarget !== null}
-        message={`「${confirmTarget?.title ?? ''}」を削除します。よろしいですか?`}
+        siteTitle={confirmTarget?.title ?? ''}
         onConfirm={() => {
           if (confirmTarget) {
             setActionError(null)

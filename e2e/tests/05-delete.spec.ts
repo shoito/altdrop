@@ -15,9 +15,13 @@ test('deleting a site removes it and its URL 404s immediately', async ({ page, r
   await expect(row).toBeVisible()
   await row.getByRole('button', { name: '削除' }).click()
 
-  // Confirm dialog.
-  await expect(page.getByText('を削除します。よろしいですか?')).toBeVisible()
-  await page.getByRole('button', { name: 'OK' }).click()
+  // Confirm dialog: names the site, states that deletion is irreversible, and
+  // repeats the row's verb on the confirm button.
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toContainText(marker)
+  await expect(dialog).toContainText('元に戻せません')
+  await dialog.getByRole('button', { name: '削除する' }).click()
 
   await expect(siteRow(page, marker)).toHaveCount(0)
 

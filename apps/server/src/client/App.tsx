@@ -38,8 +38,10 @@ export function App() {
   if (meQuery.isError)
     return (
       <main>
-        <div className="banner banner-error">
-          <p className="banner-message">認証情報の取得に失敗しました。</p>
+        <div className="banner banner-error" role="alert">
+          <p className="banner-message">
+            サインイン情報を確認できませんでした。ページを再読み込みしてください。
+          </p>
         </div>
       </main>
     )
@@ -86,7 +88,10 @@ export function App() {
           <summary>ヘルプ / 配信制約</summary>
           <ul>
             <li>フォルダまたは zip をドロップすると 30 日間公開されます(最長 90 日まで延長可)。</li>
-            <li>公開ルートに index.html が必要です(単一トップフォルダは自動で除かれます)。</li>
+            <li>
+              サイトのトップ階層に index.html が必要です(zip
+              の中がフォルダ1つだけの場合は、そのフォルダの直下)。
+            </li>
             <li>zip 上限 100 MiB / 展開後 512 MiB / 5,000 ファイル。</li>
             <li>
               サイトは配信専用ドメインで動作し、ダッシュボードとはオリジンが分離されています(初回のみ

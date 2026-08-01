@@ -1,5 +1,6 @@
 import { unzip, type Zippable, zip } from 'fflate'
 import { planZipEntries, type RawZipEntry, type ZipPlanError } from '../../shared/zip-plan.js'
+import { apiErrorMessage } from './messages'
 
 // Browser-side zip helpers: folder traversal (webkitGetAsEntry), store-mode
 // zipping via fflate, and the pre-upload index.html check that mirrors the
@@ -103,21 +104,12 @@ export function precheckEntries(entries: { name: string; originalSize: number }[
   return describePlanError(result.error)
 }
 
+/**
+ * Same wording whether the rejection is caught here or by the server, so the
+ * person never sees two explanations of one rule. The offending path is
+ * appended when the error names one.
+ */
 function describePlanError(error: ZipPlanError): string {
-  switch (error.code) {
-    case 'missing_index_html':
-      return 'index.html がルートに見つかりません(単一トップフォルダは除いた位置)。'
-    case 'empty_zip':
-      return 'ファイルが 1 つも含まれていません。'
-    case 'too_many_entries':
-      return 'ファイル数が上限(5,000)を超えています。'
-    case 'file_too_large':
-      return `ファイルが大きすぎます: ${error.path}`
-    case 'total_too_large':
-      return '展開後の合計サイズが上限(512 MiB)を超えています。'
-    case 'symlink':
-      return `シンボリックリンクは含められません: ${error.path}`
-    case 'invalid_path':
-      return `不正なパスが含まれています: ${error.path}`
-  }
+  const message = apiErrorMessage(error.code)
+  return 'path' in error ? `${message}(該当: ${error.path})` : message
 }

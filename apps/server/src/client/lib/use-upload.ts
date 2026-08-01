@@ -1,6 +1,7 @@
 import { MAX_ZIP_BYTES } from '@altdrop/shared/limits'
 import { useState } from 'react'
 import { api, readErrorMessage } from './api-client'
+import { apiErrorMessage } from './messages'
 import { uploadZip } from './uploader'
 import { type DroppedFile, listZipEntries, makeZip, precheckEntries } from './zip'
 
@@ -24,7 +25,7 @@ export function useUpload(onFinished: () => void) {
 
   async function run(data: Uint8Array, title: string | undefined, redeploySiteId?: string) {
     if (data.byteLength > MAX_ZIP_BYTES) {
-      setPhase({ step: 'error', message: 'zip が 100 MiB の上限を超えています。' })
+      setPhase({ step: 'error', message: apiErrorMessage('zip_too_large') })
       return
     }
     const zipBytes = data.byteLength
@@ -46,7 +47,11 @@ export function useUpload(onFinished: () => void) {
         setPhase({ step: 'uploading', sent, total }),
       )
     } catch (err) {
-      setPhase({ step: 'error', message: `アップロードに失敗しました: ${String(err)}` })
+      console.error(err)
+      setPhase({
+        step: 'error',
+        message: 'アップロードを完了できませんでした。通信状況を確認して、もう一度お試しください。',
+      })
       return
     }
 
@@ -64,7 +69,7 @@ export function useUpload(onFinished: () => void) {
         await sleep(Math.max(1, retryAfter) * 1000)
         continue
       }
-      setPhase({ step: 'error', message: `公開処理に失敗しました: ${await readErrorMessage(res)}` })
+      setPhase({ step: 'error', message: await readErrorMessage(res) })
       return
     }
   }
@@ -83,7 +88,12 @@ export function useUpload(onFinished: () => void) {
       const topDir = first.includes('/') ? first.split('/')[0] : undefined
       await run(data, redeploySiteId ? undefined : topDir, redeploySiteId)
     } catch (err) {
-      setPhase({ step: 'error', message: String(err) })
+      console.error(err)
+      setPhase({
+        step: 'error',
+        message:
+          'フォルダから zip を作成できませんでした。中身を確認して、もう一度お試しください。',
+      })
     }
   }
 
@@ -100,7 +110,8 @@ export function useUpload(onFinished: () => void) {
       const title = redeploySiteId ? undefined : file.name.replace(/\.zip$/i, '')
       await run(data, title, redeploySiteId)
     } catch (err) {
-      setPhase({ step: 'error', message: String(err) })
+      console.error(err)
+      setPhase({ step: 'error', message: apiErrorMessage('zip_invalid') })
     }
   }
 
