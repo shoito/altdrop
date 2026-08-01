@@ -125,7 +125,8 @@ apps/server/
 | `GET /api/healthz` | IAP | アプリレベルの死活確認(GET のため CSRF ガード非該当) |
 | `GET /api/me` | IAP | IAP 検証済み email 返却 `{ email }` |
 | `POST /api/sites` | IAP + CSRF | サイト作成 + resumable セッション開始。**`zipBytes > MAX_ZIP_BYTES` は 413** |
-| `POST /api/sites/:siteId/finalize` | IAP + CSRF | zip 検証・展開 → state=active |
+| `POST /api/sites/:siteId/finalize` | IAP + CSRF | zip 検証・展開 → state=active(新規・再デプロイ共用) |
+| `POST /api/sites/:siteId/redeploy` | IAP + CSRF | **再デプロイ用 resumable セッション開始**(owner/admin のみ、`state=active` 必須)。以降は finalize まで新規と同一フロー。`zipBytes > MAX_ZIP_BYTES` は 413 |
 | `GET /api/sites?scope=mine\|all` | IAP | 一覧。`state=active` のみ表示。**`state=uploading` は scope=mine の自分の分のみ表示** |
 | `PATCH /api/sites/:siteId` | IAP + CSRF | 期限延長 `{ extendDays }`(上限 now+90 日)。楽観ロック競合は 409 |
 | `DELETE /api/sites/:siteId` | IAP + CSRF | 即時削除 → 204。meta-cache を invalidate |
@@ -146,6 +147,7 @@ const app = new Hono()
   .get('/healthz', (c) => c.json({ ok: true }))
   .get('/me', ...)
   .post('/sites', zValidator('json', createSiteSchema), ...)
+  .post('/sites/:siteId/redeploy', zValidator('json', redeploySchema), ...)
   .post('/sites/:siteId/finalize', ...)
   .get('/sites', zValidator('query', listQuerySchema), ...)
   .patch('/sites/:siteId', zValidator('json', extendSchema), ...)
@@ -189,8 +191,8 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 
 ### 3.3 認可ポリシー
 
-- 一覧は全員可(scope=all)。**延長・削除は owner のみ**。`ADMIN_EMAILS`(カンマ区切り env)のメンバーは全サイト操作可
-- 他人のサイトへの延長 / 削除は 403
+- 一覧は全員可(scope=all)。**延長・削除・再デプロイは owner のみ**。`ADMIN_EMAILS`(カンマ区切り env)のメンバーは全サイト操作可
+- 他人のサイトへの延長 / 削除 / 再デプロイは 403
 - エラーは RPC の型推論を保つため `c.json({ error: ... }, status)` 形式(`c.notFound()` は使わない)
 
 ### 3.4 エラー仕様
@@ -213,6 +215,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 ```json
 { "severity": "NOTICE", "event": "site.delete", "siteId": "...", "userEmail": "...", "action": "delete" }
 { "severity": "NOTICE", "event": "site.extend", "siteId": "...", "userEmail": "...", "action": "extend", "newExpiresAt": "..." }
+{ "severity": "NOTICE", "event": "site.redeploy", "siteId": "...", "userEmail": "...", "action": "redeploy" }
 ```
 
 ### 3.6 サイト配信 `/s/:siteId/*`(routes/serve.ts)
@@ -327,7 +330,7 @@ finalize 内の手順:
 7. 各エントリを `sites/{siteId}/{path}` へ並列アップロード(p-limit 8)。`contentType` は拡張子から決定(mrmime)、不明は `application/octet-stream`
 8. meta を `state=active` + `size-bytes` / `file-count` に更新(`ifMetagenerationMatch`)、staging zip 削除
 
-**finalize の冪等性**: state が既に active なら即 200。展開途中失敗の再実行は同名オブジェクト上書きで安全。
+**finalize の冪等性**: staging zip が存在すれば処理を実行(state=uploading → 新規、state=active → 再デプロイ §4.5)。staging zip が無い場合、state=active なら即 200(処理済み)、state=uploading なら 409。展開途中失敗の再実行は同名オブジェクト上書きで安全。
 
 ### 4.4 ローカル / E2E 用プロキシルート `/gcs-upload/*`(routes/gcs-upload.ts)
 
@@ -337,6 +340,23 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 - `POST /api/sites` は emulate 時、実セッション URI をプロセス内 Map(`siteId → sessionUri`)に保持し、`uploadUrl` として相対パス `/gcs-upload/{siteId}` を返す
 - `PUT /gcs-upload/:siteId` は `Content-Range` 等のヘッダとボディをそのまま実セッション URI(fake-gcs-server)へ中継する
 - 本番は GCS セッション URI への直 PUT(バケット CORS + `origin` 指定で成立)
+
+### 4.5 再デプロイ(URL 維持で中身差し替え)
+
+同一 siteId のまま中身を差し替える**明示的操作**。通常アップロードは常に新 siteId を採番し、フォルダ名 / zip 名による自動上書きは行わない(「同名だが別物」で既存サイトが黙って消える事故の防止)。
+
+1. `POST /api/sites/:siteId/redeploy` `{ zipBytes }`: owner/admin 検証 + `state=active` 検証(それ以外は 409)→ `staging/{siteId}/site.zip` への resumable セッション開始(§4.1 と同一。emulate 時は `/gcs-upload/{siteId}`)
+2. ブラウザがチャンク PUT(§4.1 ② と同一)
+3. `POST /api/sites/:siteId/finalize`: state=active + staging zip 存在を検知して再デプロイモードで実行
+   - zip 検証・展開は §4.3 と完全に同一パイプライン(**index.html 必須を含む**)。検証に失敗した場合は既存サイトに一切触れず 4xx(**旧内容がそのまま配信され続ける**)
+   - 検証通過後、新ファイル群を `sites/{siteId}/` へ上書きアップロード → 既存オブジェクトを list し、新セットに無いものを削除(stale 除去)
+   - meta 更新: `expires-at = now + 30 日` にリセット、`size-bytes` / `file-count` 更新(`ifMetagenerationMatch`)。`state` は active のまま(**配信は無停止**)
+   - meta-cache invalidate + 監査ログ `site.redeploy`
+
+仕様として明記する割り切り:
+- 差し替え中は新旧ファイルが一時的に混在しうる(上書き → stale 削除の順)。社内プレビュー用途では許容
+- アセットの `Cache-Control: private, max-age=300` により、再デプロイ直後は最大 5 分ブラウザキャッシュの旧アセットが使われうる(html は no-cache のため次回アクセスで新版に収束)
+- 同一サイトへの並行再デプロイは guard しない(最後の finalize の meta 更新が勝つ。owner/admin 限定のため実害は低い)。中断された再デプロイは staging の age=1d ライフサイクルで自然回収され、サイトは旧内容のまま残る
 
 ---
 
@@ -382,7 +402,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 | `/`(ダッシュボード) | ドロップゾーン + 「自分のサイト」一覧 |
 | `/all` | 全体のサイト一覧(scope=all) |
 
-共通コンポーネント: `drop-zone`(DnD 受付)/ `upload-flow`(zip 化 → アップロード進捗 → finalize のステートマシン)/ `site-table`(URL コピー・所有者・作成日・期限・サイズ + 延長/削除操作。期限切れ 3 日以内を強調)/ `confirm-dialog`。
+共通コンポーネント: `drop-zone`(DnD 受付)/ `upload-flow`(zip 化 → アップロード進捗 → finalize のステートマシン)/ `site-table`(URL コピー・所有者・作成日・期限・サイズ + 延長/削除/**再デプロイ(更新)**操作 — 変更系操作は owner/admin の行のみ表示。期限切れ 3 日以内を強調)。再デプロイは `upload-flow` を siteId 付きで再利用/ `confirm-dialog`。
 
 - データ取得は TanStack Query v5 + Hono RPC クライアント(同一オリジン `/api`)。すべてクライアントサイド
 - 一覧は `state=active` のみ。**`state=uploading` は自分の一覧にのみ「アップロード中」として表示**
@@ -553,7 +573,7 @@ CMD ["node", "dist/index.js"]   # dist/public(SPA)を serveStatic で配信
 | レイヤ | 対象 | 手法 |
 |---|---|---|
 | unit(純関数) | zip エントリ検証(zip slip パス表: `../x`, `/etc/passwd`, `a/../../x`, `C:\x`, symlink, 制御文字, 500 バイト超パス)、上限判定、重複エントリ後勝ち、単一トップ dir strip、index.html 必須判定(strip 後ルート)、siteId 形式、meta encode/decode(title の URI エンコード往復)、配信パス解決、期限計算(90 日上限) | テーブル駆動。**zip 安全検証は branch coverage 100% 必須** |
-| unit(ハンドラ) | 管理 API 各ルート(認可: owner/admin/他人、409/404/410/413/503 系、CSRF ガード) | `app.request()` + インメモリ StoragePort。IAP はローカル ES256 鍵ペア + `createLocalJWKSet` 注入で実 JWT 検証パスをテスト |
+| unit(ハンドラ) | 管理 API 各ルート(認可: owner/admin/他人、409/404/410/413/503 系、CSRF ガード)、再デプロイ(state 検証・検証失敗時に既存サイト無傷・stale オブジェクト削除の diff) | `app.request()` + インメモリ StoragePort。IAP はローカル ES256 鍵ペア + `createLocalJWKSet` 注入で実 JWT 検証パスをテスト |
 | unit(バッチ) | 期限切れ判定、state 遷移、412 スキップ、meta 最後削除の順序 | インメモリ StoragePort に precondition を実装し競合を再現 |
 | integration(`test:integration`) | resumable セッション開始 → PUT → finalize 展開の一気通貫、precondition 実挙動、プレフィックス削除 | testcontainers-node で fake-gcs-server 起動。フィクスチャ zip(正常系 / 攻撃系)を同梱 |
 | 型契約 | RPC の破壊的変更検知 | `turbo typecheck` が client 側で `AppType` を解決すること自体が契約テスト |

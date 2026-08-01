@@ -13,7 +13,7 @@
 ## 1. 目的
 
 - フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop.<domain>/s/{siteId}/` で即座に社内公開される
-- ダッシュボードで一覧(自分 / 全体)・期限延長・即時削除ができる。期限はデフォルト 30 日、延長上限は now+90 日
+- ダッシュボードで一覧(自分 / 全体)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
 ## 2. アーキテクチャ簡素化の経緯(重要)
@@ -51,6 +51,7 @@
 | 8 | データストア | DB なし。GCS の `meta/{siteId}` オブジェクトの custom metadata が真実の源 | 社内・数百サイト規模に DB は過剰。JSON API の objects.list 1 回(+ページング)で一覧が完成する |
 | 9 | メタデータキー | kebab-case の 8 キー(`owner`, `created-at`, `expires-at`, `title`, `size-bytes`, `file-count`, `state`, `schema-version`)。定義は `packages/shared/src/meta-keys.ts` のみ | キー名の不一致は直接バグを生むため、単一の真実に集約 |
 | 10 | バケット命名 | `altdrop-{env}-sites`(env: dev / prd / local / e2e)、tfstate は `altdrop-{env}-tfstate` | 環境が名前から即判別できる統一規則 |
+| 10b | 再デプロイ | **明示的な再デプロイ操作**(owner/admin のみ)で siteId(URL)維持のまま中身を差し替え。期限は now+30 日にリセット。**同名フォルダ/zip による自動上書きは不採用**(「同名だが別物」で既存サイトが黙って消える事故を防ぐ。通常アップロードは常に新 siteId) | URL を配り直さずに更新できる。更新意図が明示的で安全 |
 | 11 | アップロード | サーバー起点 resumable セッション + ブラウザからセッション URI へ直 PUT(8 MiB チャンク)。**ローカル/E2E は Hono のプロキシルート `/gcs-upload/*`(emulate 時のみ有効)経由が正** | Cloud Run の HTTP/1 32 MiB 制限を回避。署名不要のため fake-gcs-server でもそのまま動く。fake-gcs-server の CORS/preflight 不備が既知のため実ブラウザ直 PUT はローカルでは使わない |
 | 12 | セッション URI の扱い | bearer トークン相当: TLS 必須・ログ出力禁止・書込先は `staging/{siteId}/site.zip` 固定・`staging/` は age=1d ライフサイクルで自動削除 | セッション URI は保持者なら誰でも追加認証なしでアップロード可能(GCS 公式)。漏えい時の影響を staging 書込のみに限定 |
 | 13 | 認証エミュレーション | `AUTH_MODE=emulate` + `x-dev-user` ヘッダ(素の email)。`NODE_ENV=production` で emulate 起動は即エラー(フェイルクローズ) | 本番コードパスと明確に分離しつつ、E2E のユーザー切替を可能にする |
