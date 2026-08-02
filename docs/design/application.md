@@ -525,14 +525,19 @@ services:
     depends_on: [gcs]
   gcs:
     image: fsouza/fake-gcs-server:latest
-    command: >-
-      -scheme http -port 4443
-      -external-url http://gcs:4443
-      -public-host gcs:4443
+    entrypoint: ["/bin/sh", "-c"]        # 起動前にバケットのディレクトリを作る
+    command:
+      - >-
+        mkdir -p /data/altdrop-local-sites &&
+        exec /bin/fake-gcs-server -data /data
+        -scheme http -port 4443
+        -external-url http://gcs:4443
+        -public-host gcs:4443
     ports: ["4443:4443"]
-    volumes: [".local/gcs-data:/data"]   # バケット altdrop-local-sites を初期配置
+    volumes: [".local/gcs-data:/data"]   # バケット altdrop-local-sites を永続化
 ```
 
+- fake-gcs-server は**起動時に `-data` 配下のディレクトリを走査してバケットを作る**。`.local/` は gitignore 対象で clone 直後は空なので、先に `mkdir` しないとバケットが 1 つも無い状態で立ち上がり、`meta/` の list が 404 になる([ADR-0019](../adr/0019-local-bucket-seeding-via-compose.md))。dev / prd のバケットは Terraform が作る(infrastructure.md §5)
 - **Apple Container は Compose 未対応のため、Container-Compose 経由で利用する**(README に記載)
 - fake-gcs-server は `-external-url` / `-public-host` 必須(未設定だと resumable セッションの Location が到達不能 URL になる — 既知 issue)。アップロードは `/gcs-upload/*` プロキシ経由なので、セッション URI は **server から見えるホスト名**に合わせる
 

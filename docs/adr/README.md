@@ -26,6 +26,7 @@ altdrop の設計判断を、**コンテキスト → 決定 → 検討した代
 | [0016](./0016-claude-code-action-via-bedrock.md) | Claude Code Action は AWS Bedrock 経由 | 承認済み | 2026-08-01 |
 | [0017](./0017-monitoring-without-uptime-checks.md) | 監視は Cloud Monitoring → Slack、外形監視は行わない | 承認済み | 2026-08-01 |
 | [0018](./0018-wif-and-gitlab-flow.md) | GitHub→GCP 認証は WIF(SA impersonation)、GitLab Flow で main→dev / production→prd | 承認済み | 2026-08-01 |
+| [0019](./0019-local-bucket-seeding-via-compose.md) | ローカルエミュレータのバケットは compose の起動コマンドで用意する | 承認済み | 2026-08-02 |
 
 ## 運用ルール
 

@@ -24,10 +24,17 @@ services:
     depends_on: [gcs]
   gcs:
     image: fsouza/fake-gcs-server:latest
-    command: >-
-      -scheme http -port 4443
-      -external-url http://gcs:4443
-      -public-host gcs:4443
+    # fake-gcs-server only discovers buckets by scanning -data at startup, so
+    # seed the directory in the same shell before exec'ing it (see ADR-0019).
+    # The exec line restates the image's own entrypoint, which we override.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        mkdir -p /data/altdrop-local-sites &&
+        exec /bin/fake-gcs-server -data /data
+        -scheme http -port 4443
+        -external-url http://gcs:4443
+        -public-host gcs:4443
     ports: ["4443:4443"]
     volumes:
       - ./.local/gcs-data:/data

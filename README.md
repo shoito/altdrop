@@ -49,6 +49,8 @@ pnpm dev                   # Vite dev server (:5173) + Hono (:8787 ダッシュ�
 
 `.env.example` を `.env.local` にコピーしておくこと(`SITES_ORIGIN` 未設定は起動時エラー。`SITES_PORT` 未設定だと :8788 が listen されず、公開したサイトを開けない)。
 
+エミュレータ上のバケット `altdrop-local-sites` は gcs コンテナが起動のたびに用意する([ADR-0019](./docs/adr/0019-local-bucket-seeding-via-compose.md))。データは `.local/gcs-data/` に永続化されるので、まっさらに戻したいときはこのディレクトリごと削除して `docker compose restart gcs`。
+
 http://localhost:5173 でダッシュボードが開く。認証は `AUTH_MODE=emulate`(`x-dev-user` ヘッダ)でエミュレートされる。
 
 コンテナ込みの本番同等スタックは `docker compose up -d`(server + gcs)。
