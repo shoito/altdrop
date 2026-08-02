@@ -20,6 +20,11 @@ e2e/.auth/
 *.tfstate
 *.tfstate.*
 crash.log
+# Real variable values (project IDs, domains, admin emails, IAP members) stay
+# local; only the *.example files are committed.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
 # .terraform.lock.hcl is committed on purpose: CI runs `terraform init` on
 # every PR plan and every push apply, and the lock is what pins the provider
 # versions across both (infrastructure.md §2).
