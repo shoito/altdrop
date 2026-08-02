@@ -257,6 +257,12 @@ resource "google_iap_web_cloud_run_service_iam_member" "access" {
 
 > 判断の経緯: [ADR-0017](../adr/0017-monitoring-without-uptime-checks.md)
 
+全アラートポリシーは Slack 通知チャネルに紐づくため、`slack_channel_name = ""` の環境では
+**monitoring モジュールごと作成しない**(`count = 0`)。通知先の無いポリシーだけが残る状態を
+避けるためで、`slack_channel_name` に default を置かないことで opt-out は必ず明示になる。
+使い捨ての検証環境([ADR-0021](../adr/0021-sandbox-environment-naming.md))を想定した逃げ道であり、
+dev / prd では必ず実チャネルを設定すること。
+
 | アラート | 条件 | 意図 |
 |---|---|---|
 | **batch 実行失敗** | `run.googleapis.com/job/completed_execution_count`(result=failed)> 0 | 期限切れ削除の唯一の防衛線(Custom-Time 不採用の代替)。**最重要** |

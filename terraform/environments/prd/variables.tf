@@ -50,7 +50,7 @@ variable "admin_emails" {
 }
 
 variable "slack_channel_name" {
-  description = "Slack channel for Monitoring alerts, e.g. #altdrop-alerts"
+  description = "Slack channel for Monitoring alerts, e.g. #altdrop-alerts. Set to \"\" to skip the monitoring module entirely (throwaway environments); the Slack workspace must be linked in the Cloud Monitoring console before a non-empty value can be applied."
   type        = string
 }
 

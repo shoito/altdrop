@@ -19,7 +19,7 @@ iap_members = ["domain:example.com"]
 admin_emails = "admin@example.com"
 
 # Slack channel for Monitoring alerts (workspace must be linked in the
-# Cloud Monitoring console first)
+# Cloud Monitoring console first). "" skips the monitoring module entirely.
 slack_channel_name = "#altdrop-alerts"
 
 # GitHub repository allowed to federate via WIF

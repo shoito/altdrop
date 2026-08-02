@@ -102,6 +102,11 @@ module "domain_mapping" {
 }
 
 module "monitoring" {
+  # Every alert policy routes to the Slack channel, so an environment with no
+  # channel configured gets no monitoring at all rather than policies that
+  # notify nobody. Opting out is explicit: slack_channel_name has no default.
+  count = var.slack_channel_name == "" ? 0 : 1
+
   source             = "../monitoring"
   project_id         = var.project_id
   service_name       = module.run_service.service_name
