@@ -247,7 +247,17 @@ resource "google_iap_web_cloud_run_service_iam_member" "access" {
 
 注意点:
 1. `google_iap_web_cloud_run_service_iam_member` の `project` は**プロジェクト番号**を渡す(project_id だと apply は通るが実アクセスが拒否される既知事象)
-2. dev / prd プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは `domain:` メンバーが存在せず、組織内限定の保証も成立しない)。組織のないサンドボックスで機構だけ検証する場合は `iap_members` に `user:` を列挙する([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))
+2. **dev / prd プロジェクトは必ず Workspace 組織配下に作る(MUST)**。組織なしでは Google 管理 OAuth クライアントが存在せず、**IAP がまったく機能しない**。2026-08-02 に実測で確認済み:
+
+   | 段階 | 結果 |
+   |---|---|
+   | `terraform apply` | 成功する(`iap_enabled = true` も通り Cloud Run は `Ready`) |
+   | 実リクエスト | **HTTP 502** `Empty Google Account OAuth client ID(s)/secret(s).` |
+   | `gcloud iap oauth-brands list` | `INVALID_ARGUMENT: Project must belong to an organization.` |
+
+   apply が通ってしまうため、失敗はリクエストが来て初めて表面化する。**Terraform でも gcloud でも埋められない**(OAuth ブランド作成が組織必須、かつ Cloud Run 直接 IAP にカスタムクライアントを紐づける口が無い — `google_cloud_run_v2_service` の IAP 属性は `iap_enabled` のみ、`google_iap_settings` の `name` は Cloud Run リソース形式を受け付けない)。カスタム OAuth クライアントは LB + backend service 経路専用の機能である。
+
+   なお組織があっても `domain:` メンバーが書けるかは別問題で、組織のない環境で機構だけ検証する場合は `iap_members` に `user:` を列挙する([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))— ただし上記のとおり IAP 自体が動かないため、その検証は成立しない
 3. OAuth 同意画面・brand・client は**一切作らない**(Admin API 廃止済み。Google 管理クライアントが組織内限定を保証)
 4. **プログラマティックアクセス(SA の ID トークンで IAP 通過)は不可** — sa-e2e・デプロイ後 ID トークンスモーク・uptime check は設計に含めない。デプロイ検証はリビジョン Ready 待ち + Monitoring(§8)
 
