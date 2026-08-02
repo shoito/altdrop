@@ -1,8 +1,11 @@
-<!-- altdrop mark: a held item (Ledger Paper) over its remaining time (Claim Amber)
-     on Signal Blue. Two bars only, so it survives 16px. See DESIGN.md. -->
+<!-- altdrop mark: a page put up for colleagues (Ledger Paper) with a bar that is only
+     part-filled — the time it has left. The identity uses brand colours only: Signal
+     Blue and Ledger Paper. Status colours (Expiry Amber, Void Red) stay in the UI,
+     where they mean something; a mark that is permanently amber would wear out the
+     expiry alarm. Two shapes only, so it survives 16px. See DESIGN.md. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <title>altdrop</title>
   <rect width="32" height="32" rx="3" fill="#0065BD"/>
-  <rect x="6" y="7" width="20" height="10" fill="#F3F5FA"/>
-  <rect x="6" y="20" width="20" height="5" fill="#8A5300"/>
+  <rect x="5" y="5" width="22" height="22" fill="#F3F5FA"/>
+  <rect x="8" y="19" width="13" height="5" fill="#0065BD"/>
 </svg>

@@ -1,5 +1,7 @@
 # altdrop
 
+![altdrop](./docs/ogp.png)
+
 組織内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。
 
 フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に組織内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
@@ -97,3 +99,7 @@ hotfix/*  ──PR──▶ production ──back-merge PR──▶ main
 - [docs/design/application.md](./docs/design/application.md) — アプリケーション設計
 - [docs/design/infrastructure.md](./docs/design/infrastructure.md) — インフラ設計(Terraform / IAP / GCS / 監視)
 - [docs/design/cicd.md](./docs/design/cicd.md) — CI/CD・テスト・開発体験設計
+
+## ライセンス
+
+[MIT License](./LICENSE)

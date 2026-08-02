@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630">
+  <title>altdrop</title>
+  <rect width="1200" height="630" fill="#F3F5FA"/>
+  <rect x="64" y="48" width="1072" height="534" rx="10" fill="#FFFFFF" stroke="#D7DCE2"/>
+
+  <rect x="120" y="104" width="48" height="48" rx="4.5" fill="#0065BD"/>
+  <rect x="127.5" y="111.5" width="33" height="33" fill="#F3F5FA"/>
+  <rect x="132" y="132.5" width="19.5" height="7.5" fill="#0065BD"/>
+  <text x="188" y="143" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="44" font-weight="600"
+        letter-spacing="-0.02em" fill="#2D3133">altdrop</text>
+
+  <rect x="852" y="112" width="228" height="32" rx="16" fill="#E4EFF9"/>
+  <text x="966" y="133" text-anchor="middle" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="15"
+        font-weight="500" letter-spacing="0.12em" fill="#0065BD">ORGANISATION ONLY</text>
+
+  <text x="120" y="262" font-family="'IBM Plex Sans', 'Hiragino Sans', sans-serif" font-size="54" font-weight="600"
+        fill="#2D3133">HTML をドロップすると、</text>
+  <text x="120" y="334" font-family="'IBM Plex Sans', 'Hiragino Sans', sans-serif" font-size="54" font-weight="600"
+        fill="#2D3133">組織内だけで見える URL になる。</text>
+
+  <line x1="120" y1="396" x2="1080" y2="396" stroke="#D7DCE2" stroke-width="2" stroke-dasharray="8 6"/>
+  <text x="120" y="436" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="17" font-weight="500"
+        letter-spacing="0.12em" fill="#646D76">PUBLISHED ADDRESS</text>
+  <text x="120" y="485" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="30" font-weight="500"
+        letter-spacing="0.04em" fill="#0065BD">sites.example.com/s/design-review</text>
+
+  <rect x="866" y="458" width="214" height="40" rx="20" fill="#F3F5FA"/>
+  <text x="973" y="485" text-anchor="middle" font-family="'IBM Plex Mono', ui-monospace, monospace" font-size="21"
+        font-weight="500" fill="#646D76">あと 30 日で削除</text>
+
+  <text x="120" y="548" font-family="'IBM Plex Sans', 'Hiragino Sans', sans-serif" font-size="22" font-weight="400"
+        fill="#646D76">認証は組織の Google Workspace。自組織の Google Cloud に Terraform でデプロイして使います。</text>
+</svg>

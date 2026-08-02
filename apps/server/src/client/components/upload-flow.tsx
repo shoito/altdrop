@@ -15,7 +15,7 @@ interface UploadFlowProps {
   onReset: () => void
 }
 
-// Drop zone + progress + claim ticket. When redeployTarget is set the next
+// Drop zone + progress + link slip. When redeployTarget is set the next
 // drop replaces that site's content (same siteId / URL).
 
 export function UploadFlow({
@@ -94,13 +94,13 @@ export function UploadFlow({
         </div>
       )}
       {phase.step === 'done' && (
-        <div className="ticket" role="status">
+        <div className="link-slip" role="status">
           <span className="eyebrow">引換番号</span>
-          <a className="ticket-url" href={phase.url} target="_blank" rel="noreferrer">
+          <a className="link-slip-url" href={phase.url} target="_blank" rel="noreferrer">
             {phase.url}
           </a>
-          <div className="ticket-foot">
-            <span className="ticket-expiry">
+          <div className="link-slip-foot">
+            <span className="link-slip-expiry">
               期限 {formatDate(phase.expiresAt)} / {formatCountdown(phase.expiresAt)}
             </span>
             <button type="button" className="btn btn-primary" onClick={() => copyClaim(phase.url)}>

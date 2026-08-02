@@ -15,7 +15,7 @@ test('zip upload via the dashboard publishes a site', async ({ page }) => {
 
   const siteId = await waitForPublished(page)
 
-  // The new site appears in "my sites"; the ledger's URL column is the claim
+  // The new site appears in "my sites"; the ledger's URL column is the address
   // number itself, linking to the site-serving origin.
   const row = siteRow(page, marker)
   await expect(row).toBeVisible()

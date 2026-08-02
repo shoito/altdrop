@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: altdrop
-description: Visual identity for altdrop, an internal instant hosting service for short-lived static sites. Every site is a checked item with a claim number and a stamped expiry.
+description: Visual identity for altdrop, an organisation-internal instant hosting service for short-lived static sites. Every site is a page put up for colleagues to open, with the date it comes down stamped beside it.
 colors:
   primary: "#0065BD"
   primary-hover: "#00539E"
@@ -60,7 +60,7 @@ typography:
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.4
-  claim:
+  address:
     fontFamily: IBM Plex Mono
     fontSize: 20px
     fontWeight: 500
@@ -95,10 +95,10 @@ components:
   dropzone-over:
     backgroundColor: "{colors.primary-tint}"
     textColor: "{colors.primary}"
-  ticket:
+  link-slip:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface}"
-    typography: "{typography.claim}"
+    typography: "{typography.address}"
     rounded: "{rounded.md}"
     padding: 16px
   button-primary:
@@ -159,13 +159,15 @@ components:
 
 ## Overview
 
-altdrop is a left-luggage office for websites. You hand over a folder, you get a claim number and a stamped expiry date, and in thirty days the site is swept away. Nothing here is permanent, and the interface should never pretend otherwise.
+altdrop turns a folder of HTML into a URL your colleagues can open, and takes it down thirty days later. Nothing here is permanent, and the interface should never pretend otherwise.
 
-The audience is internal — developers, designers and PMs sharing a preview, a demo or a PoC with colleagues who will look at it once or twice. They arrive with a specific errand and want to leave with a URL. They are comfortable with monospaced identifiers, byte counts and timestamps; treating that data as something to hide behind friendly language would slow them down, not help them.
+It exists for the pages that are worth showing but not worth hosting: a preview, a demo, a PoC, an HTML file an AI assistant just produced. Today those arrive in a chat thread as an attachment nobody can really open — the browser downloads the file instead of rendering it — and standing up a real site for something that matters for two days is out of all proportion to the errand. altdrop closes that gap: drop the folder, get an address, paste the address.
 
-So the register is **clerical, not corporate**: a well-run counter with pre-printed forms. Precise, quick, quietly confident. Dense enough that the whole shelf fits on one screen, never cramped. The one thing the design must always make legible is **time remaining** — a site that expires tomorrow should be impossible to miss, and a site with four weeks left should not shout.
+The audience is inside a single organisation — developers, designers and PMs showing something to colleagues who will look at it once or twice. Everyone is already signed in with the same Google Workspace account, so the link reaches exactly the right people and nobody else; that is the whole access model, and the design never needs to explain sharing settings. They arrive with a specific errand and want to leave with a URL. They are comfortable with monospaced identifiers, byte counts and timestamps; treating that data as something to hide behind friendly language would slow them down, not help them.
 
-Avoid decoration that implies permanence or celebration. No hero imagery, no gradients, no illustration, no congratulatory language on publish. The reward for uploading is a claim number, and that is the whole payoff.
+So the register is **clerical, not corporate**: a noticeboard kept by someone meticulous, where every posting carries the date it comes down. Precise, quick, quietly confident. Dense enough that the whole board fits on one screen, never cramped. The one thing the design must always make legible is **time remaining** — a site that expires tomorrow should be impossible to miss, and a site with four weeks left should not shout.
+
+Avoid decoration that implies permanence or celebration. No hero imagery, no gradients, no illustration, no congratulatory language on publish. The reward for uploading is an address and the date it expires, and that is the whole payoff.
 
 ## Colors
 
@@ -174,12 +176,12 @@ The palette is bright office paper and a single confident blue. Where the previo
 - **Ledger Paper (#F3F5FA):** A pale cool grey that fills the page and backs table headers. Deliberately close to white: the page should feel airy, and the separation from the cards is carried by the hairline, not by tone.
 - **Manifest Ink (#2D3133):** A warm charcoal for all primary text and identifiers. Never pure black — this ink has been mixed, not printed by a laser. Its warmth is what keeps the cool background from reading as cold.
 - **Signal Blue (#0065BD):** The single interactive colour. Links, the primary action, the progress bar and the drag-over state. Reserved strictly for things the person can act on, so its presence always means "this responds".
-- **Claim Amber (#8A5300):** The clock. Expiry warnings, the redeploy banner, and any row within three days of deletion. This colour means *time*, never *error* — the two must not be confused.
+- **Expiry Amber (#8A5300):** The clock. Expiry warnings, the redeploy banner, and any row within three days of deletion. This colour means *time*, never *error* — the two must not be confused.
 - **Void Red (#B3261E):** Destruction and failure only: delete, rejected uploads, error messages.
 - **Counter Slate (#646D76):** Secondary text — owners, timestamps, byte counts, helper copy.
 - **Rule (#D7DCE2):** Hairlines. Every boundary in the product is drawn with this, one pixel, no exceptions. It is a shade stronger than the tone gap it sits in, because with a page this light the hairline is the only thing holding the layers apart.
 
-Every foreground pairing was measured against both Ledger Paper and white. The lowest is Counter Slate on Ledger Paper at 4.82:1; Signal Blue reaches 5.35:1, Claim Amber 5.80:1, and white on Signal Blue 5.84:1 — all above the 4.5:1 AA threshold for normal text.
+Every foreground pairing was measured against both Ledger Paper and white. The lowest is Counter Slate on Ledger Paper at 4.82:1; Signal Blue reaches 5.35:1, Expiry Amber 5.80:1, and white on Signal Blue 5.84:1 — all above the 4.5:1 AA threshold for normal text.
 
 ## Typography
 
@@ -218,30 +220,33 @@ Two things are fully round (`full`), and only these two: **status badges** — t
 
 **Drop zone.** The largest object on the page and the only one with a dashed 2px Rule border — dashed because it is an opening, not an edge. Idle it is white with Counter Slate copy; on drag-over it fills with Signal Blue tint, the border goes solid Signal Blue, and the single shadow appears. It contains one line of instruction and two secondary buttons (folder / zip), never a primary button — the primary action is the drop itself.
 
-**Claim ticket.** The signature element. When a site publishes, the result is not a toast that disappears; it is a persistent block inside the upload panel with a dashed top rule echoing the drop zone, the URL set in `claim` mono at 20px, a copy button, and the expiry stamped beside it in `label-caps`. It stays until dismissed, because the claim number is the entire reason the person came.
+**Link slip.** The signature element. When a site publishes, the result is not a toast that disappears; it is a persistent block inside the upload panel with a dashed top rule echoing the drop zone, the URL set in `address` mono at 20px, a copy button, and the expiry stamped beside it in `label-caps`. It stays until dismissed, because that address is the entire reason the person came — they are about to paste it somewhere.
 
-**Ledger table.** Header row in Ledger Paper with `label-caps`; body rows separated by 1px Rule, white. Identifier-ish columns (URL, created, expiry, size) are mono; the title column is sans. **The expiry cell is the design's alarm**: it shows a relative countdown, and within three days it takes the Claim Amber tint and weight. On the final day the cell keeps its amber tint but the text goes Void Red — the one place red and amber appear together, because the site is hours from being lost rather than merely running down. Nothing else in a row may use amber or red, or the alarm stops working.
+**Ledger table.** Header row in Ledger Paper with `label-caps`; body rows separated by 1px Rule, white. Identifier-ish columns (URL, created, expiry, size) are mono; the title column is sans. **The expiry cell is the design's alarm**: it shows a relative countdown, and within three days it takes the Expiry Amber tint and weight. On the final day the cell keeps its amber tint but the text goes Void Red — the one place red and amber appear together, because the site is hours from being lost rather than merely running down. Nothing else in a row may use amber or red, or the alarm stops working.
 
 **Buttons.** Three variants, all 3px corners and 13px sans. *Primary* is solid Signal Blue with white text and appears at most once per view. *Secondary* is white with a Rule border and Manifest Ink text — the default for row actions like extend and redeploy. *Danger* is white with Void Red text, and takes red fill only on hover. Row actions are small (8px vertical padding) and sit in a single trailing column so the eye can run down them.
 
 **Badge.** The only pill. Ledger Paper fill, Counter Slate `label-caps`, no border.
 
-**Banner.** Claim Amber tint with a 1px Claim Amber border, used for the redeploy mode notice. Errors use the same shape in Void Red tint. Both are inline in the panel they concern; altdrop has no global notification area.
+**Banner.** Expiry Amber tint with a 1px Expiry Amber border, used for the redeploy mode notice. Errors use the same shape in Void Red tint. Both are inline in the panel they concern; altdrop has no global notification area.
 
-**Mark (favicon).** Two bars on a Signal Blue square with a 3px radius: a wide Ledger Paper bar for the item being held, and a shorter Claim Amber bar beneath it for the time it has left. Nothing else — at 16px only two shapes survive, and the amber is what makes the mark altdrop's rather than a generic card icon. Shipped as `favicon.svg` with a 32px PNG fallback and a 180px apple-touch icon.
+**Mark (favicon).** Two shapes on a Signal Blue square with a 3px radius: a Ledger Paper page for the thing put up, and a Signal Blue bar low inside it, filling only part of the width, for the time it has left. Nothing else — at 16px only two shapes survive. **The meaning is carried by the bar being part-filled, not by its colour.** The mark uses brand colours only, Signal Blue on Ledger Paper at 5.35:1; status colours never appear in it. An earlier version set the bar in Expiry Amber, which failed twice over: amber marks an *exceptional* state — a site inside its last three days — so a permanently amber mark quietly wears out the alarm the ledger depends on, and at 16px the dark amber reads as a smudge rather than as time. Shipped as `favicon.svg` with a 32px PNG fallback and a 180px apple-touch icon.
 
 **Progress.** A 6px full-round track in Ledger Paper with a Signal Blue bar. During upload it shows real byte progress; during extraction it is indeterminate, because the server cannot report progress on that step and a fake percentage would be a lie.
 
 ## Do's and Don'ts
 
 - Do set every identifier, URL, timestamp and byte count in IBM Plex Mono; do set every sentence in IBM Plex Sans
-- Don't use Claim Amber for errors. Void Red appears in the expiry column only on the final day, where the site is about to be lost — everywhere else red means failure and amber means time
+- Don't use Expiry Amber for errors. Void Red appears in the expiry column only on the final day, where the site is about to be lost — everywhere else red means failure and amber means time
 - Do keep Signal Blue exclusively for interactive elements, so its presence always signals "actionable"
 - Don't add a second shadow; elevation belongs to the drag-over state alone
 - Do limit each view to one primary button
 - Don't round anything to a pill except a status badge or the progress bar
 - Do write the expiry as a countdown ("あと 3 日"), not only as a date — the remaining time is the decision-relevant fact
-- Don't congratulate on publish; show the claim number and the expiry and get out of the way
+- Don't congratulate on publish; show the address and the expiry and get out of the way
+- Don't place Expiry Amber directly on Signal Blue — the two are within 1.08:1 of each other. Amber belongs on white or Ledger Paper
+- Don't build identity out of status colour. The mark uses Signal Blue and Ledger Paper only; Expiry Amber and Void Red earn their force by being rare, and spending them on decoration spends the alarm
+- Do make marketing assets obey the product's own state rules. A promotional card showing a site with 30 days left must render that site exactly as the ledger would — a neutral badge, not amber, because amber means the last three days and nothing else
 - Do keep the dashboard to a single column with no sidebar; if a feature seems to need a second navigation level, it probably belongs in the row actions
 - Do maintain WCAG AA (4.5:1) for all text, and keep focus rings visible — a 2px Signal Blue outline at 2px offset
 - Don't introduce imagery, gradients or illustration; the product's texture is paper, ink and hairlines

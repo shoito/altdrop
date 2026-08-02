@@ -54,7 +54,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
     onError: (err) => setActionError(userMessage(err, ACTION_FAILED)),
   })
 
-  // Same momentary confirmation as the claim ticket's copy button.
+  // Same momentary confirmation as the link slip's copy button.
   function copyUrl(site: SiteSummary) {
     navigator.clipboard.writeText(site.url)
     setCopiedSiteId(site.siteId)

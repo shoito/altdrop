@@ -49,8 +49,8 @@
         --type-label-caps-tracking: 0.12em;
         --type-data-md: 400 13px/1.4 var(--font-mono);
         --type-data-sm: 400 12px/1.4 var(--font-mono);
-        --type-claim: 500 20px/1.2 var(--font-mono);
-        --type-claim-tracking: 0.04em;
+        --type-address: 500 20px/1.2 var(--font-mono);
+        --type-address-tracking: 0.04em;
         --type-button: 500 13px/1 var(--font-sans);
 
         /* rounded */
@@ -286,8 +286,8 @@
         }
       }
 
-      /* claim ticket — the signature element */
-      .ticket {
+      /* link slip — the signature element */
+      .link-slip {
         display: flex;
         flex-direction: column;
         gap: var(--space-sm);
@@ -297,19 +297,19 @@
         border-top: 2px dashed var(--color-border);
         border-radius: var(--rounded-md);
       }
-      .ticket-url {
-        font: var(--type-claim);
-        letter-spacing: var(--type-claim-tracking);
+      .link-slip-url {
+        font: var(--type-address);
+        letter-spacing: var(--type-address-tracking);
         color: var(--color-primary);
         word-break: break-all;
       }
-      .ticket-foot {
+      .link-slip-foot {
         display: flex;
         align-items: center;
         flex-wrap: wrap;
         gap: var(--space-sm) var(--space-md);
       }
-      .ticket-expiry {
+      .link-slip-expiry {
         font: var(--type-label-caps);
         letter-spacing: var(--type-label-caps-tracking);
         color: var(--color-secondary);
