@@ -6,6 +6,25 @@
 
 フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に組織内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
 
+## 必須要件
+
+> [!IMPORTANT]
+> **デプロイ先の GCP プロジェクトは Google Cloud 組織(Google Workspace / Cloud Identity)の配下に**ある**必要がある**。組織のないプロジェクト(個人の Gmail アカウントで作ったものなど)では altdrop は動作しない。
+
+Cloud Run の直接 IAP 統合は **Google 管理 OAuth クライアント**を使う([ADR-0002](./docs/adr/0002-direct-iap-on-cloud-run.md))。このクライアントは組織配下のプロジェクトにしか存在しないため、組織がないと IAP が認証画面を出せない。
+
+厄介なのは**失敗の出方**で、実測で次のように壊れる。
+
+| 段階 | 結果 |
+|---|---|
+| `terraform apply` | **成功する**(`iap_enabled = true` も通り、Cloud Run は `Ready` になる) |
+| 実際のリクエスト | **HTTP 502** — `Empty Google Account OAuth client ID(s)/secret(s).` |
+| `gcloud iap oauth-brands list` | `INVALID_ARGUMENT: Project must belong to an organization.` |
+
+**この 502 は設定漏れではなく、Terraform でも gcloud でも埋められない。** OAuth ブランドの作成自体が組織を要求し、かつ Cloud Run 直接 IAP にはカスタム OAuth クライアントを紐づける口が無い(`google_cloud_run_v2_service` の IAP 属性は `iap_enabled` のみ、`google_iap_settings` は Cloud Run リソースを受け付けない)。カスタムクライアントは LB + backend service 経路専用の機能である。
+
+その他の前提は [infrastructure.md §10](./docs/design/infrastructure.md) を参照。
+
 ## アーキテクチャ
 
 pnpm + turbo モノレポ、単一 Cloud Run サービス構成。DB はなく、メタデータは GCS オブジェクトの custom metadata で管理する。

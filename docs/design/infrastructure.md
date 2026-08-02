@@ -46,12 +46,17 @@ terraform/
     │   ├── providers.tf        # region = asia-northeast1
     │   ├── main.tf             # モジュール呼び出し
     │   ├── variables.tf / outputs.tf
-    │   └── terraform.tfvars    # project_id, project_number, domain, workspace_domain 等
-    └── prd/                   # dev と同一構成・tfvars のみ差分
+    │   └── terraform.tfvars    # project_id, project_number, domain, iap_members 等(gitignore)
+    ├── prd/                   # dev と同一構成・tfvars のみ差分
+    └── sandbox/               # 任意・ローカル限定(ディレクトリごと gitignore)
 ```
 
 - **state**: 各環境プロジェクト内 `altdrop-{env}-tfstate`(versioning 有効、`public_access_prevention = "enforced"`)。環境間で完全分離(workspace 不使用)
 - dev / prd の差分は tfvars のみ。モジュールに環境分岐ロジックを持ち込まない
+- **検証用の使い捨て環境は `env = "sandbox"` を使う**。`env` は `altdrop-{env}-tfstate` と
+  `altdrop-{env}-sites` の名前を決めるが、**GCS のバケット名はグローバル一意**なので、
+  検証で `dev` を使い回すとその名前を恒久的に占有し、本物の dev が自分の名前を作れなくなる
+  ([ADR-0021](../adr/0021-sandbox-environment-naming.md))
 - プロバイダ: `hashicorp/google` を `~>` で固定(`iap_enabled` 対応バージョン以上)。`required_version` も固定
 - **`.terraform.lock.hcl` はコミットする**(CI が毎回 `terraform init` するため、plan と apply で別バージョンが引かれるのを防ぐ)。`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` で CI 用ハッシュも含めること
 - dev / prd の実体は `modules/env-stack` に集約し、各環境は backend / providers / stack 呼び出しのみを持つ(完全複製による環境乖離の防止)
@@ -228,19 +233,31 @@ resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
   member = "serviceAccount:service-${var.project_number}@gcp-sa-iap.iam.gserviceaccount.com"
 }
 
-# Workspace 組織全員にアクセス許可
-resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
+# アクセス許可(本番は domain: 1 件で Workspace 組織全員)
+resource "google_iap_web_cloud_run_service_iam_member" "access" {
+  for_each = toset(var.iap_members)          # 例: ["domain:example.com"]
+
   project                = var.project_number   # ★プロジェクト「番号」必須(provider issue #23092)
   location               = "asia-northeast1"
   cloud_run_service_name = "altdrop"
   role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "domain:${var.workspace_domain}"
+  member                 = each.value
 }
 ```
 
 注意点:
 1. `google_iap_web_cloud_run_service_iam_member` の `project` は**プロジェクト番号**を渡す(project_id だと apply は通るが実アクセスが拒否される既知事象)
-2. dev / prd プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは Google 管理クライアントが使えない)
+2. **dev / prd プロジェクトは必ず Workspace 組織配下に作る(MUST)**。組織なしでは Google 管理 OAuth クライアントが存在せず、**IAP がまったく機能しない**。2026-08-02 に実測で確認済み:
+
+   | 段階 | 結果 |
+   |---|---|
+   | `terraform apply` | 成功する(`iap_enabled = true` も通り Cloud Run は `Ready`) |
+   | 実リクエスト | **HTTP 502** `Empty Google Account OAuth client ID(s)/secret(s).` |
+   | `gcloud iap oauth-brands list` | `INVALID_ARGUMENT: Project must belong to an organization.` |
+
+   apply が通ってしまうため、失敗はリクエストが来て初めて表面化する。**Terraform でも gcloud でも埋められない**(OAuth ブランド作成が組織必須、かつ Cloud Run 直接 IAP にカスタムクライアントを紐づける口が無い — `google_cloud_run_v2_service` の IAP 属性は `iap_enabled` のみ、`google_iap_settings` の `name` は Cloud Run リソース形式を受け付けない)。カスタム OAuth クライアントは LB + backend service 経路専用の機能である。
+
+   なお組織があっても `domain:` メンバーが書けるかは別問題で、組織のない環境で機構だけ検証する場合は `iap_members` に `user:` を列挙する([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))— ただし上記のとおり IAP 自体が動かないため、その検証は成立しない
 3. OAuth 同意画面・brand・client は**一切作らない**(Admin API 廃止済み。Google 管理クライアントが組織内限定を保証)
 4. **プログラマティックアクセス(SA の ID トークンで IAP 通過)は不可** — sa-e2e・デプロイ後 ID トークンスモーク・uptime check は設計に含めない。デプロイ検証はリビジョン Ready 待ち + Monitoring(§8)
 
@@ -249,6 +266,12 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 ## 8. 監視・アラート(modules/monitoring)
 
 > 判断の経緯: [ADR-0017](../adr/0017-monitoring-without-uptime-checks.md)
+
+全アラートポリシーは Slack 通知チャネルに紐づくため、`slack_channel_name = ""` の環境では
+**monitoring モジュールごと作成しない**(`count = 0`)。通知先の無いポリシーだけが残る状態を
+避けるためで、`slack_channel_name` に default を置かないことで opt-out は必ず明示になる。
+使い捨ての検証環境([ADR-0021](../adr/0021-sandbox-environment-naming.md))を想定した逃げ道であり、
+dev / prd では必ず実チャネルを設定すること。
 
 | アラート | 条件 | 意図 |
 |---|---|---|
@@ -288,7 +311,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 
 ## 10. bootstrap 手順(初回構築、番号付き)
 
-前提: dev / prd の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。
+前提: dev / prd の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。組織配下でない場合は `iap_members` の扱いが変わる([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))。
 
 1. **terraform/bootstrap をローカル state で apply**(環境ごと): `altdrop-{env}-tfstate` バケットと最低限の API を作成
 2. **ドメイン所有権確認**: Search Console でベースドメインを TXT レコードで確認 → **sa-terraform を確認済み所有者に追加**(§4.2。sa-terraform は先に手動作成するか、この手順を 4 の後に回して 2 段階 apply でもよい)

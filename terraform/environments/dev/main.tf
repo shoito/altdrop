@@ -10,7 +10,7 @@ module "stack" {
   region             = var.region
   domain             = var.domain
   sites_domain       = var.sites_domain
-  workspace_domain   = var.workspace_domain
+  iap_members        = var.iap_members
   admin_emails       = var.admin_emails
   slack_channel_name = var.slack_channel_name
   github_repository  = var.github_repository

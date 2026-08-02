@@ -80,12 +80,12 @@ module "scheduler" {
 }
 
 module "iap" {
-  source           = "../iap"
-  project_id       = var.project_id
-  project_number   = var.project_number
-  region           = var.region
-  service_name     = module.run_service.service_name
-  workspace_domain = var.workspace_domain
+  source         = "../iap"
+  project_id     = var.project_id
+  project_number = var.project_number
+  region         = var.region
+  service_name   = module.run_service.service_name
+  iap_members    = var.iap_members
 
   depends_on = [module.project_services]
 }
@@ -102,6 +102,11 @@ module "domain_mapping" {
 }
 
 module "monitoring" {
+  # Every alert policy routes to the Slack channel, so an environment with no
+  # channel configured gets no monitoring at all rather than policies that
+  # notify nobody. Opting out is explicit: slack_channel_name has no default.
+  count = var.slack_channel_name == "" ? 0 : 1
+
   source             = "../monitoring"
   project_id         = var.project_id
   service_name       = module.run_service.service_name

@@ -7,6 +7,7 @@
       "!**/dist",
       "!**/coverage",
       "!**/.turbo",
+      "!**/.terraform",
       "!**/playwright-report",
       "!**/test-results",
       "!pnpm-lock.yaml"

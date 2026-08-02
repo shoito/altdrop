@@ -8,8 +8,8 @@ variable "env" {
   type        = string
 
   validation {
-    condition     = contains(["dev", "prd"], var.env)
-    error_message = "env must be either \"dev\" or \"prd\"."
+    condition     = contains(["dev", "prd", "sandbox"], var.env)
+    error_message = "env must be one of \"dev\", \"prd\", \"sandbox\"."
   }
 }
 

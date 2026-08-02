@@ -13,8 +13,8 @@ variable "env" {
   type        = string
 
   validation {
-    condition     = contains(["dev", "prd"], var.env)
-    error_message = "env must be either \"dev\" or \"prd\"."
+    condition     = contains(["dev", "prd", "sandbox"], var.env)
+    error_message = "env must be one of \"dev\", \"prd\", \"sandbox\"."
   }
 }
 
@@ -34,9 +34,14 @@ variable "sites_domain" {
   type        = string
 }
 
-variable "workspace_domain" {
-  description = "Google Workspace primary domain granted IAP access, e.g. example.com"
-  type        = string
+variable "iap_members" {
+  description = "IAM members granted IAP access, as full member strings (e.g. [\"domain:example.com\"], or [\"user:someone@gmail.com\"] for a project outside a Workspace organisation). See ADR-0020."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.iap_members) > 0
+    error_message = "iap_members must contain at least one member, otherwise nobody can reach the service."
+  }
 }
 
 variable "admin_emails" {
@@ -45,7 +50,7 @@ variable "admin_emails" {
 }
 
 variable "slack_channel_name" {
-  description = "Slack channel for Monitoring alerts, e.g. #altdrop-alerts"
+  description = "Slack channel for Monitoring alerts, e.g. #altdrop-alerts. Set to \"\" to skip the monitoring module entirely (throwaway environments); the Slack workspace must be linked in the Cloud Monitoring console before a non-empty value can be applied."
   type        = string
 }
 

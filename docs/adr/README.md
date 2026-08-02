@@ -27,6 +27,8 @@ altdrop の設計判断を、**コンテキスト → 決定 → 検討した代
 | [0017](./0017-monitoring-without-uptime-checks.md) | 監視は Cloud Monitoring → Slack、外形監視は行わない | 承認済み | 2026-08-01 |
 | [0018](./0018-wif-and-gitlab-flow.md) | GitHub→GCP 認証は WIF(SA impersonation)、GitLab Flow で main→dev / production→prd | 承認済み | 2026-08-01 |
 | [0019](./0019-local-bucket-seeding-via-compose.md) | ローカルエミュレータのバケットは compose の起動コマンドで用意する | 承認済み | 2026-08-02 |
+| [0020](./0020-iap-members-instead-of-workspace-domain.md) | IAP のアクセス許可は Workspace ドメイン固定ではなく IAM メンバー list で受け取る | 承認済み | 2026-08-02 |
+| [0021](./0021-sandbox-environment-naming.md) | 検証用の使い捨て環境は独立した env 名を持ち、ディレクトリごと gitignore する | 承認済み | 2026-08-02 |
 
 ## 運用ルール
 
