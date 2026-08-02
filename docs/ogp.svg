@@ -29,5 +29,5 @@
         font-weight="500" fill="#646D76">あと 30 日で削除</text>
 
   <text x="120" y="548" font-family="'IBM Plex Sans', 'Hiragino Sans', sans-serif" font-size="22" font-weight="400"
-        fill="#646D76">認証は組織の Google Workspace。自組織の Google Cloud に Terraform でデプロイして使います。</text>
+        fill="#646D76">アクセスは組織の Google Workspace に限定。自組織の Google Cloud に Terraform で構築。</text>
 </svg>
