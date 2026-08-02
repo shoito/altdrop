@@ -38,7 +38,7 @@ export function UploadFlow({
 
   return (
     <div className="panel">
-      <span className="eyebrow">預かり期間 30 日 / 期限後は自動削除</span>
+      <span className="eyebrow">公開期間 30 日 / 期限後は自動削除</span>
       {redeployTarget && (
         <div className="banner banner-notice">
           <p className="banner-message">

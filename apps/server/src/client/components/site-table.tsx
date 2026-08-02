@@ -86,7 +86,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
         // action and the custody rule, then get out of the way.
         <p className="empty">
           {scope === 'mine'
-            ? 'まだ預かっているサイトはありません。フォルダか zip をドロップすると 30 日間公開されます。'
+            ? '公開中のサイトはまだありません。フォルダか zip をドロップすると 30 日間公開されます。'
             : '公開中のサイトはありません。'}
         </p>
       ) : (

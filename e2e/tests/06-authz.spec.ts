@@ -34,7 +34,7 @@ test('another user cannot modify or even list an owned site', async ({
   })
   const bobPage = await bobContext.newPage()
   await bobPage.goto('/')
-  await expect(bobPage.locator('main')).toContainText(/まだ預かっているサイトはありません|タイトル/)
+  await expect(bobPage.locator('main')).toContainText(/公開中のサイトはまだありません|タイトル/)
   await expect(siteRow(bobPage, marker)).toHaveCount(0)
   await bobContext.close()
 
