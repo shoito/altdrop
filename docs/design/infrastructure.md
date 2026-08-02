@@ -47,11 +47,16 @@ terraform/
     │   ├── main.tf             # モジュール呼び出し
     │   ├── variables.tf / outputs.tf
     │   └── terraform.tfvars    # project_id, project_number, domain, iap_members 等(gitignore)
-    └── prd/                   # dev と同一構成・tfvars のみ差分
+    ├── prd/                   # dev と同一構成・tfvars のみ差分
+    └── sandbox/               # 任意・ローカル限定(ディレクトリごと gitignore)
 ```
 
 - **state**: 各環境プロジェクト内 `altdrop-{env}-tfstate`(versioning 有効、`public_access_prevention = "enforced"`)。環境間で完全分離(workspace 不使用)
 - dev / prd の差分は tfvars のみ。モジュールに環境分岐ロジックを持ち込まない
+- **検証用の使い捨て環境は `env = "sandbox"` を使う**。`env` は `altdrop-{env}-tfstate` と
+  `altdrop-{env}-sites` の名前を決めるが、**GCS のバケット名はグローバル一意**なので、
+  検証で `dev` を使い回すとその名前を恒久的に占有し、本物の dev が自分の名前を作れなくなる
+  ([ADR-0021](../adr/0021-sandbox-environment-naming.md))
 - プロバイダ: `hashicorp/google` を `~>` で固定(`iap_enabled` 対応バージョン以上)。`required_version` も固定
 - **`.terraform.lock.hcl` はコミットする**(CI が毎回 `terraform init` するため、plan と apply で別バージョンが引かれるのを防ぐ)。`terraform providers lock -platform=linux_amd64 -platform=darwin_arm64` で CI 用ハッシュも含めること
 - dev / prd の実体は `modules/env-stack` に集約し、各環境は backend / providers / stack 呼び出しのみを持つ(完全複製による環境乖離の防止)
