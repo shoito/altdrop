@@ -34,9 +34,14 @@ variable "sites_domain" {
   type        = string
 }
 
-variable "workspace_domain" {
-  description = "Google Workspace primary domain granted IAP access, e.g. example.com"
-  type        = string
+variable "iap_members" {
+  description = "IAM members granted IAP access, as full member strings (e.g. [\"domain:example.com\"], or [\"user:someone@gmail.com\"] for a project outside a Workspace organisation). See ADR-0020."
+  type        = list(string)
+
+  validation {
+    condition     = length(var.iap_members) > 0
+    error_message = "iap_members must contain at least one member, otherwise nobody can reach the service."
+  }
 }
 
 variable "admin_emails" {

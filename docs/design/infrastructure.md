@@ -46,7 +46,7 @@ terraform/
     │   ├── providers.tf        # region = asia-northeast1
     │   ├── main.tf             # モジュール呼び出し
     │   ├── variables.tf / outputs.tf
-    │   └── terraform.tfvars    # project_id, project_number, domain, workspace_domain 等
+    │   └── terraform.tfvars    # project_id, project_number, domain, iap_members 等(gitignore)
     └── prd/                   # dev と同一構成・tfvars のみ差分
 ```
 
@@ -228,19 +228,21 @@ resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
   member = "serviceAccount:service-${var.project_number}@gcp-sa-iap.iam.gserviceaccount.com"
 }
 
-# Workspace 組織全員にアクセス許可
-resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
+# アクセス許可(本番は domain: 1 件で Workspace 組織全員)
+resource "google_iap_web_cloud_run_service_iam_member" "access" {
+  for_each = toset(var.iap_members)          # 例: ["domain:example.com"]
+
   project                = var.project_number   # ★プロジェクト「番号」必須(provider issue #23092)
   location               = "asia-northeast1"
   cloud_run_service_name = "altdrop"
   role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "domain:${var.workspace_domain}"
+  member                 = each.value
 }
 ```
 
 注意点:
 1. `google_iap_web_cloud_run_service_iam_member` の `project` は**プロジェクト番号**を渡す(project_id だと apply は通るが実アクセスが拒否される既知事象)
-2. dev / prd プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは Google 管理クライアントが使えない)
+2. dev / prd プロジェクトは必ず **Workspace 組織配下**に作る(組織なしでは `domain:` メンバーが存在せず、組織内限定の保証も成立しない)。組織のないサンドボックスで機構だけ検証する場合は `iap_members` に `user:` を列挙する([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))
 3. OAuth 同意画面・brand・client は**一切作らない**(Admin API 廃止済み。Google 管理クライアントが組織内限定を保証)
 4. **プログラマティックアクセス(SA の ID トークンで IAP 通過)は不可** — sa-e2e・デプロイ後 ID トークンスモーク・uptime check は設計に含めない。デプロイ検証はリビジョン Ready 待ち + Monitoring(§8)
 
@@ -288,7 +290,7 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
 
 ## 10. bootstrap 手順(初回構築、番号付き)
 
-前提: dev / prd の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。
+前提: dev / prd の GCP プロジェクトを **Workspace 組織配下**に作成済み、billing 紐付け済み。組織配下でない場合は `iap_members` の扱いが変わる([ADR-0020](../adr/0020-iap-members-instead-of-workspace-domain.md))。
 
 1. **terraform/bootstrap をローカル state で apply**(環境ごと): `altdrop-{env}-tfstate` バケットと最低限の API を作成
 2. **ドメイン所有権確認**: Search Console でベースドメインを TXT レコードで確認 → **sa-terraform を確認済み所有者に追加**(§4.2。sa-terraform は先に手動作成するか、この手順を 4 の後に回して 2 段階 apply でもよい)

@@ -80,12 +80,12 @@ module "scheduler" {
 }
 
 module "iap" {
-  source           = "../iap"
-  project_id       = var.project_id
-  project_number   = var.project_number
-  region           = var.region
-  service_name     = module.run_service.service_name
-  workspace_domain = var.workspace_domain
+  source         = "../iap"
+  project_id     = var.project_id
+  project_number = var.project_number
+  region         = var.region
+  service_name   = module.run_service.service_name
+  iap_members    = var.iap_members
 
   depends_on = [module.project_services]
 }

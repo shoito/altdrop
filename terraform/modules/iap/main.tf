@@ -34,8 +34,12 @@ resource "google_cloud_run_v2_service_iam_member" "iap_invoker" {
   depends_on = [google_project_service_identity.iap]
 }
 
-# Grant every user of the Workspace organization access through IAP.
-resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
+# Grant access through IAP. Production uses a single "domain:" member so the
+# allowlist is the Workspace organization itself; a project with no organization
+# has no such domain and must enumerate "user:" members instead (ADR-0020).
+resource "google_iap_web_cloud_run_service_iam_member" "access" {
+  for_each = toset(var.iap_members)
+
   # IMPORTANT: must be the project NUMBER, not the project ID. With the
   # project ID the apply succeeds but actual access is denied
   # (terraform-provider-google issue #23092).
@@ -43,5 +47,5 @@ resource "google_iap_web_cloud_run_service_iam_member" "org_access" {
   location               = var.region
   cloud_run_service_name = var.service_name
   role                   = "roles/iap.httpsResourceAccessor"
-  member                 = "domain:${var.workspace_domain}"
+  member                 = each.value
 }

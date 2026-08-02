@@ -10,8 +10,10 @@ region         = "asia-northeast1"
 domain       = "altdrop.example.com"
 sites_domain = "altdrop-sites.example.com"
 
-# Google Workspace primary domain allowed through IAP
-workspace_domain = "example.com"
+# IAM members granted IAP access (full member strings). Production grants the
+# whole Workspace organization with a single domain: member. A project with no
+# organization has no such domain and must list user: members (ADR-0020).
+iap_members = ["domain:example.com"]
 
 # Comma-separated admin emails (ADMIN_EMAILS env var)
 admin_emails = "admin@example.com"
