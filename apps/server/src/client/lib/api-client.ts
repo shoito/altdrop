@@ -4,6 +4,8 @@ import { apiErrorMessage } from './messages'
 
 // Same-origin RPC client. The CSRF header is attached to every request (§8).
 // A 401 means the IAP session expired: reload to re-enter the IAP auth flow.
+// Without X-Requested-With, IAP may answer an expired session with a 302 to the
+// sign-in page instead, which fetch can only report as a network error.
 
 const reloadingFetch: typeof fetch = async (input, init) => {
   const res = await fetch(input, init)
@@ -16,7 +18,7 @@ const reloadingFetch: typeof fetch = async (input, init) => {
 }
 
 export const api = hcWithType('/', {
-  headers: { [CSRF_HEADER]: '1' },
+  headers: { [CSRF_HEADER]: '1', 'X-Requested-With': 'XMLHttpRequest' },
   fetch: reloadingFetch,
 }).api
 

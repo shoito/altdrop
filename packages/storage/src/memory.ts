@@ -1,4 +1,5 @@
 import {
+  type ByteRange,
   type ObjectInfo,
   ObjectNotFoundError,
   PreconditionFailedError,
@@ -75,12 +76,15 @@ export class MemoryStorage implements StoragePort {
   async readStream(
     name: string,
   ): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null> {
-    const obj = this.objects.get(name)
-    if (!obj) return null
-    return {
-      info: this.info(name, obj),
-      stream: new Blob([obj.data.slice()]).stream() as ReadableStream<Uint8Array>,
-    }
+    const info = await this.getInfo(name)
+    return info ? { info, stream: this.openStream(info) } : null
+  }
+
+  openStream(info: ObjectInfo, range?: ByteRange): ReadableStream<Uint8Array> {
+    const obj = this.objects.get(info.name)
+    if (obj?.generation !== info.generation) throw new ObjectNotFoundError(info.name)
+    const data = range ? obj.data.slice(range.start, range.end + 1) : obj.data.slice()
+    return new Blob([data]).stream() as ReadableStream<Uint8Array>
   }
 
   async save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void> {

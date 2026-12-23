@@ -37,6 +37,9 @@ const API_ERROR_MESSAGES: Record<string, string> = {
   internal: 'サーバー側で処理を完了できませんでした。少し待ってから、もう一度お試しください。',
 }
 
+export const COPY_FAILED =
+  'URL をコピーできませんでした。リンクを右クリックして、リンクのアドレスをコピーしてください。'
+
 const GENERIC_FAILURE = '処理を完了できませんでした。少し待ってから、もう一度お試しください。'
 
 /** Turn a server (or zip-plan) error code into a sentence written for a person. */

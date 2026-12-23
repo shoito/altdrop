@@ -188,6 +188,55 @@ describe('phase 3: orphan prefix GC', () => {
   })
 })
 
+describe('races with the server', () => {
+  it('keeps a site published while the orphan scan is running', async () => {
+    const storage = new MemoryStorage()
+    const fresh = sid('n')
+    // The third listing of meta/ belongs to the orphan phase; publish the site
+    // on whichever listing that phase performs first.
+    let metaLists = 0
+    const publish = () => {
+      if (!storage.has(metaObjectName(fresh))) {
+        seedSite(storage, fresh, { state: 'active', files: { 'index.html': 10 } })
+      }
+    }
+    const list = storage.list.bind(storage)
+    storage.list = async (prefix) => {
+      const result = await list(prefix)
+      if (prefix === 'meta/' && ++metaLists === 3) publish()
+      return result
+    }
+    const listPrefixes = storage.listPrefixes.bind(storage)
+    storage.listPrefixes = async (prefix, delimiter) => {
+      const result = await listPrefixes(prefix, delimiter)
+      publish()
+      return result
+    }
+
+    const stats = await cleanup(storage, NOW, noopLogger)
+
+    expect(stats.orphanPrefixesDeleted).toBe(0)
+    expect(storage.names(siteObjectPrefix(fresh))).toHaveLength(1)
+  })
+
+  it('leaves a stale upload alone when it is finalized concurrently', async () => {
+    const storage = new MemoryStorage()
+    const siteId = sid('a')
+    seedSite(storage, siteId, {
+      state: 'uploading',
+      createdAt: new Date(NOW.getTime() - 25 * HOUR_MS),
+      files: { 'index.html': 10 },
+    })
+    storage.preconditionFailOnce.add(metaObjectName(siteId))
+
+    const stats = await cleanup(storage, NOW, noopLogger)
+
+    expect(stats.skippedByPrecondition).toBe(1)
+    expect(stats.failures).toBe(0)
+    expect(storage.names(siteObjectPrefix(siteId))).toHaveLength(1)
+  })
+})
+
 describe('failure handling and aggregation', () => {
   it('records a failure (non-zero exit) but continues with other sites', async () => {
     const storage = new MemoryStorage()

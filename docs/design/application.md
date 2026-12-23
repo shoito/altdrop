@@ -1,6 +1,6 @@
 # altdrop アプリケーション設計
 
-最終更新: 2026-08-01 / ステータス: 承認済み設計
+最終更新: 2026-12-23 / ステータス: 承認済み設計
 
 単一 Cloud Run サービス構成(apps/server = Hono + Vite React SPA 同居)。旧設計(apps/web=Next.js / apps/api 分割)は廃止済み。全体像は [overview.md](./overview.md) を参照。
 
@@ -104,6 +104,7 @@ apps/server/
 │   │       ├── meta-cache.ts  # 配信用メタキャッシュ(TTL 60s / 上限 1000)+ invalidate
 │   │       └── audit.ts       # 監査ログ(構造化 JSON)
 │   ├── shared/               # server / client の双方が使う純粋ロジック
+│   │   ├── zip-names.ts      # エントリ名の文字コード判定・除外リスト(ADR-0023)
 │   │   └── zip-plan.ts       # zip エントリ検証・単一トップ dir strip・index.html 必須判定
 │   └── client/
 │       ├── main.tsx / App.tsx
@@ -132,8 +133,8 @@ apps/server/
 | `POST /api/sites/:siteId/finalize` | IAP + CSRF | zip 検証・展開 → state=active(新規・再デプロイ共用) |
 | `POST /api/sites/:siteId/redeploy` | IAP + CSRF | **再デプロイ用 resumable セッション開始**(owner/admin のみ、`state=active` 必須)。以降は finalize まで新規と同一フロー。`zipBytes > MAX_ZIP_BYTES` は 413 |
 | `GET /api/sites?scope=mine\|all` | IAP | 一覧。`state=active` のみ表示。**`state=uploading` は scope=mine の自分の分のみ表示**。**scope=all は admin のみ(他は 403)** |
-| `PATCH /api/sites/:siteId` | IAP + CSRF | 期限延長 `{ extendDays }`(上限 now+90 日)。楽観ロック競合は 409 |
-| `DELETE /api/sites/:siteId` | IAP + CSRF | 即時削除 → 204。meta-cache を invalidate |
+| `PATCH /api/sites/:siteId` | IAP + CSRF | 期限延長 `{ extendDays }`(上限 now+90 日)。`state=active` 以外と楽観ロック競合は 409 |
+| `DELETE /api/sites/:siteId` | IAP + CSRF | 即時削除 → 204。`state=deleting` へ遷移(`ifMetagenerationMatch`)してから実体を消し、meta を最後に消す。途中で失敗しても配信は止まっており、再実行か batch が完了させる |
 | `GET /s/:siteId/*` | IAP | サイト配信(§3.6) |
 | `PUT /gcs-upload/:siteId` | IAP(emulate) | **`AUTH_MODE=emulate` 時のみ登録**される GCS アップロードプロキシ(§4.4) |
 | `GET /*`(上記以外) | IAP | SPA 静的配信(`serveStatic(dist/public)`+ SPA fallback で `index.html`) |
@@ -210,7 +211,7 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
 | 401 | IAP JWT 欠落 / 検証失敗 |
 | 403 | owner でも admin でもない変更操作、CSRF ヘッダ(`x-altdrop-requested`)欠落 |
 | 404 | siteId 形式不一致 / meta 不在 / `state !== active`(配信)、対象サイト不在(API) |
-| 409 | 楽観ロック競合(GCS 412 を変換)。クライアントはリトライ |
+| 409 | 楽観ロック競合(GCS 412 を変換)。`state=deleting` のサイトへの延長・finalize |
 | 410 | 期限切れサイトの配信(簡易 HTML「このサイトは期限切れです(タイトル: {title})」を返す) |
 | 413 | `POST /api/sites` の `zipBytes > MAX_ZIP_BYTES`、finalize 時の実サイズ超過 |
 | 503 | 展開セマフォ(同時 2 件)を取得できない場合。`Retry-After` 付き。クライアントが再試行 |
@@ -236,17 +237,22 @@ export const iapAuth = (): MiddlewareHandler => async (c, next) => {
    - `/s/:siteId`(スラッシュ無し)→ `308` で `/s/:siteId/` へリダイレクト
    - パスが `/` で終わる → `index.html` を補完
    - デコード後に `..` セグメント・NUL・バックスラッシュを含む → 400
-   - オブジェクト `sites/{siteId}/{path}` 不在で最終セグメントに `.` が無い → `308` で `{path}/` へ
+   - デコード後に NFC へ正規化する(オブジェクト名は NFC。macOS で書かれた HTML のリンクは NFD のことがある)
+   - オブジェクト `sites/{siteId}/{path}` 不在で最終セグメントに `.` が無い → `{path}.html` があればそれを配信、無ければ `308` で `{path}/` へ(クエリは維持)
    - それでも不在 → `sites/{siteId}/404.html` があれば status 404 で配信、無ければプレーン 404
 4. **配信**: `file.createReadStream()` を Web Stream に変換。Content-Type は展開時に GCS オブジェクトへ設定済みの値を転送(配信時の推測はしない)
-5. **条件付き GET**: GCS の ETag を転送し、`If-None-Match` 一致で 304
+5. **条件付き GET**: GCS の ETag を引用符付きで転送し、`If-None-Match` と弱い比較で一致すれば 304(オブジェクト本体は開かない)
+6. **Range**: 単一範囲に 206 / 416 で応答する(Safari は Range 非対応だと動画・音声を再生しない)。複数範囲と `If-Range` 不一致は全体を 200 で返す
+7. **圧縮**: Cloud Run は応答を圧縮しないため、テキスト系を `hono/compress` で gzip する。206 と HEAD は対象外
+8. **絶対パスの救済**: 配信オリジンの `/s/*` 以外への GET / HEAD は、Referer がホスト中のサイトなら `307` で `/s/{siteId}{path}` へ戻す([ADR-0022](../adr/0022-referer-rescue-for-absolute-paths.md))
 
 レスポンスヘッダ表(`/s/*`):
 
 | ヘッダ | 値 |
 |---|---|
-| `Content-Type` | GCS メタデータの値 |
-| `ETag` | GCS の値(`If-None-Match` 一致で 304) |
+| `Content-Type` | GCS メタデータの値(展開時に決定。UTF-8 と確認できたテキストには `charset=utf-8` を付ける) |
+| `ETag` | GCS の値(圧縮時は `W/` 付き) |
+| `Accept-Ranges` / `Vary` | `bytes` / `Accept-Encoding` |
 | `Cache-Control` | `.html`: `private, no-cache` / それ以外: `private, max-age=300`(IAP 保護コンテンツのため **private 必須**) |
 | `X-Content-Type-Options` | `nosniff` |
 | `X-Robots-Tag` | `noindex, nofollow`(200 / 304 / 404 / 410 すべてに付与) |
@@ -327,7 +333,7 @@ finalize 内の手順:
 
 1. staging オブジェクトのサイズ検証(≤ MAX_ZIP_BYTES。超過は 413)
 2. `/tmp/{siteId}.zip` へストリームダウンロード(Cloud Run gen2 の /tmp はメモリバック → サービスは **memory 2Gi / cpu 2 / concurrency 16 / timeout 900s**(zip 100 MiB 上限のため 2Gi で十分)。展開は**プロセス内セマフォで同時 2 件**に制限し、取得不能時は即 `503 + Retry-After`)
-3. `yauzl.open`(central directory 検証 + random access。zip の性質上、純粋ストリーミング展開はしない)
+3. `yauzl.open`(central directory 検証 + random access。zip の性質上、純粋ストリーミング展開はしない)。エントリ名は生バイトで受け取り、`zip-names.ts` で UTF-8 / Shift_JIS を判定する([ADR-0023](../adr/0023-publish-what-was-dropped.md))
 4. エントリごとの検証(**1 件でも違反したら全体 reject**):
    - パス正規化(NFC)後、絶対パス・ドライブレター・`..` セグメント・`\`・制御文字 → 拒否(**zip slip 対策**)
    - external attributes の unix mode が symlink(`S_IFLNK`)→ 拒否
@@ -335,10 +341,12 @@ finalize 内の手順:
    - central directory 宣言の uncompressedSize 累計 > MAX_UNCOMPRESSED_BYTES → 拒否
    - 展開中も実 inflate バイト数をカウントし、宣言値超過で即 abort(**ヘッダ詐称型 zip bomb 対策**)
    - **重複エントリパス(大文字小文字のみ異なる場合を含む)は後勝ちで上書き**(仕様として明記。reject はしない)
+   - OS メタデータ・VCS・`.env*` はパス検証の後に除外する([ADR-0023](../adr/0023-publish-what-was-dropped.md))
 5. 全エントリが単一トップディレクトリ配下なら、そのディレクトリを strip(`dist.zip` → `/` 直下に公開する UX)
 6. **strip 後のルートに `index.html` が無ければ 400 で拒否**(本家 Cloudflare Drop 準拠。GCS へのアップロード開始前に判定)。meta は uploading のまま残り、batch が 24h 後に GC
-7. 各エントリを `sites/{siteId}/{path}` へ並列アップロード(p-limit 8)。`contentType` は拡張子から決定(mrmime)、不明は `application/octet-stream`
-8. meta を `state=active` + `size-bytes` / `file-count` に更新(`ifMetagenerationMatch`)、staging zip 削除
+7. **全エントリを一度展開して捨て、サイズと CRC-32 を検証する**。ここまで GCS には何も書かないため、壊れた zip が既存サイトを部分的に上書きすることはない
+8. 各エントリを `sites/{siteId}/{path}` へ並列アップロード(p-limit 8)。1 件でも失敗したら残りを中止し、実行中のものを待ってから失敗を返す。`contentType` は拡張子から決定(mrmime)、不明は `application/octet-stream`
+9. meta を `state=active` + `size-bytes` / `file-count` に更新(`ifMetagenerationMatch`)、staging zip 削除
 
 **finalize の冪等性**: staging zip が存在すれば処理を実行(state=uploading → 新規、state=active → 再デプロイ §4.5)。staging zip が無い場合、state=active なら即 200(処理済み)、state=uploading なら 409。展開途中失敗の再実行は同名オブジェクト上書きで安全。
 
@@ -360,7 +368,7 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 3. `POST /api/sites/:siteId/finalize`: state=active + staging zip 存在を検知して再デプロイモードで実行
    - zip 検証・展開は §4.3 と完全に同一パイプライン(**index.html 必須を含む**)。検証に失敗した場合は既存サイトに一切触れず 4xx(**旧内容がそのまま配信され続ける**)
    - 検証通過後、新ファイル群を `sites/{siteId}/` へ上書きアップロード → 既存オブジェクトを list し、新セットに無いものを削除(stale 除去)
-   - meta 更新: `expires-at = now + 30 日` にリセット、`size-bytes` / `file-count` 更新(`ifMetagenerationMatch`)。`state` は active のまま(**配信は無停止**)
+   - meta 更新: `expires-at = max(現在の値, now + 30 日)`([ADR-0024](../adr/0024-redeploy-never-shortens-expiry.md))、`size-bytes` / `file-count` 更新(`ifMetagenerationMatch`)。`state` は active のまま(**配信は無停止**)
    - meta-cache invalidate + 監査ログ `site.redeploy`
 
 仕様として明記する割り切り:
@@ -419,15 +427,18 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 - データ取得は TanStack Query v5 + Hono RPC クライアント(同一オリジン `/api`)。すべてクライアントサイド
 - 一覧は `state=active` のみ。**`state=uploading` は自分の一覧にのみ「アップロード中」として表示**
 - **IAP セッション切れ対応**: RPC 共通エラーハンドラで 401 / リダイレクト起因の失敗を検知したら `location.reload()`(IAP 再認証フローに乗せる)。長時間アップロード中の失効もリトライ前にリロード誘導
-- ヘルプに配信制約を明記: 「タグ読み込み(`<script>`/`<link>`/`<img>` 等)は可 / fetch・XHR・WebSocket・Service Worker は不可」(§8)
+- `X-Requested-With: XMLHttpRequest` を全リクエストに付ける。無いと IAP がセッション切れに 302 を返すことがあり、fetch からは通信エラーにしか見えない
+- 新規アップロードが転送失敗、または zip の不備で拒否されたときは、残った `uploading` のサイトを DELETE する(ベストエフォート。最終的な回収は batch)。一覧の「アップロード中」の行も所有者が削除できる
+- ヘルプに配信制約を明記: 絶対パスの補正とルーティングの制約、自動で除外されるファイル(§3.6、§4.3)
 
 ### 6.2 ドラッグ&ドロップとアップロード進捗
 
 - `DataTransferItem.webkitGetAsEntry()` でフォルダ再帰走査。フォールバックとして `<input type="file" webkitdirectory>` と zip 単体選択
-- フォルダ投下時はブラウザ内で **fflate により zip 化(store モード)** → 以降 zip 投下と同一フロー。`.zip` 以外の単一ファイルは拒否
+- フォルダ投下時はブラウザ内で **fflate により zip 化**(テキスト系は deflate、圧縮済みの形式は store)→ 以降 zip 投下と同一フロー
+- 単一ファイルは `.zip` と `.html` / `.htm` のみ受け付ける。HTML は `index.html` として zip 化する([ADR-0023](../adr/0023-publish-what-was-dropped.md))
 - クライアント側でも `MAX_ZIP_BYTES`(shared から import)を事前チェックして早期エラー
 - **index.html 事前チェック**: フォルダ投下時はファイル一覧から、zip 投下時は fflate で central directory を読み、単一トップディレクトリ strip を考慮したルートに `index.html` が無ければ**アップロード開始前に即エラー**(サーバー側 finalize の 400 が最終防衛)
-- アップロードは `uploadUrl` へ **8 MiB チャンクの PUT + `Content-Range`**(XHR で進捗イベント)。308 応答の `Range` ヘッダで再開位置を確認し失敗チャンク再送
+- アップロードは `uploadUrl` へ **8 MiB チャンクの PUT + `Content-Range`**(XHR で進捗イベント)。308 応答の `Range` ヘッダで再開位置を確認し失敗チャンク再送(1 / 2 / 4 秒の間隔で最大 3 回)
 - finalize エラー(zip slip 検出等)は理由を表示。meta は uploading のまま残り、batch が 24h 後に GC
 
 ---
@@ -449,13 +460,15 @@ fake-gcs-server の CORS/preflight 対応は不完全(既知 issue)であり、�
 
 2. 中断アップロードの GC
    for meta where state == 'uploading' && created-at < now-24h:
+     setMetadata(state='deleting', ifMetagenerationMatch)    # 412 → finalize 中 → skip
      delete('staging/{siteId}/site.zip', ignore404)
      deletePrefix('sites/{siteId}/')              # 部分展開の残骸
      delete('meta/{siteId}')
 
 3. 孤児オブジェクト GC
-   siteIdsWithMeta = set(list('meta/'))
-   for prefix in list('sites/', delimiter='/'):
+   prefixes = list('sites/', delimiter='/')       # ★必ず meta より先に列挙する
+   siteIdsWithMeta = set(list('meta/'))           #   逆順だと列挙の合間に公開されたサイトを消す
+   for prefix in prefixes:
      if siteId not in siteIdsWithMeta:
        deletePrefix('sites/{siteId}/')
    # staging/ は GCS ライフサイクルルール(age=1d)で自動削除
@@ -610,7 +623,7 @@ CMD ["node", "dist/server/index.js"]   # dist/public(SPA)を serveStatic で配�
 
 ## 11. テスト方針(Vitest 単体 + 統合)
 
-方針: GCS 操作を **`StoragePort`** インターフェース(getInfo/readStream/save/list/listPrefixes/delete/deletePrefix/setMetadata/createResumableSession。`packages/storage`)に閉じ込め、unit はインメモリ実装、integration のみ fake-gcs-server。
+方針: GCS 操作を **`StoragePort`** インターフェース(getInfo/readStream/openStream/save/list/listPrefixes/delete/deletePrefix/setMetadata/createResumableSession。`packages/storage`)に閉じ込め、unit はインメモリ実装、integration のみ fake-gcs-server。
 
 | レイヤ | 対象 | 手法 |
 |---|---|---|

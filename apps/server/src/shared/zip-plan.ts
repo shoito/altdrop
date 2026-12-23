@@ -8,6 +8,7 @@ import {
   MAX_SINGLE_FILE_BYTES,
   MAX_UNCOMPRESSED_BYTES,
 } from '@altdrop/shared/limits'
+import { isExcludedPath } from './zip-names.js'
 
 export interface RawZipEntry {
   /** Entry path as recorded in the central directory. */
@@ -91,7 +92,8 @@ function detectSingleTopDir(paths: string[]): string | null {
 
 /**
  * Validate all entries and produce an upload plan. Any single violation rejects
- * the whole archive. Duplicate paths (including case-only differences) are
+ * the whole archive. Excluded paths (zip-names.ts) are dropped after their path
+ * was validated, so they neither publish nor defeat the single-top-dir strip. Duplicate paths (including case-only differences) are
  * last-wins. index.html must exist at the (post-strip) root.
  */
 export function planZipEntries(entries: RawZipEntry[]): PlanResult {
@@ -109,6 +111,7 @@ export function planZipEntries(entries: RawZipEntry[]): PlanResult {
         error: { code: 'invalid_path', path: entry.path, reason: validated.reason },
       }
     }
+    if (isExcludedPath(validated.path)) continue
     if (entry.isSymlink) return { ok: false, error: { code: 'symlink', path: validated.path } }
     fileCount += 1
     if (fileCount > MAX_FILE_COUNT) return { ok: false, error: { code: 'too_many_entries' } }

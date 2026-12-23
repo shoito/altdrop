@@ -1,12 +1,12 @@
 import { z } from 'zod'
-import { MAX_EXPIRY_FROM_NOW_DAYS } from './limits.js'
+import { MAX_EXPIRY_FROM_NOW_DAYS, MAX_TITLE_LENGTH } from './limits.js'
 import type { SiteState } from './meta-keys.js'
 
 // Request schemas shared between the Hono API (zValidator) and tests.
 // NOTE: zipBytes > MAX_ZIP_BYTES is checked in the handler (413), not here (400).
 
 export const createSiteSchema = z.object({
-  title: z.string().min(1).max(200).optional(),
+  title: z.string().min(1).max(MAX_TITLE_LENGTH).optional(),
   zipBytes: z.number().int().positive(),
 })
 export type CreateSiteInput = z.infer<typeof createSiteSchema>

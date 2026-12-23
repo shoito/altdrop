@@ -2,7 +2,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MemoryStorage } from '@altdrop/storage/memory'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { zipSync } from 'fflate'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../src/server/lib/errors.js'
 import { extractZipToStorage } from '../../src/server/lib/extract.js'
 import { makeZipBuffer } from '../helpers/app.js'
@@ -117,5 +118,85 @@ describe('extractZipToStorage', () => {
       status: 400,
       code: 'zip_invalid',
     })
+  })
+
+  it('never uploads .git, .env or OS metadata', async () => {
+    const zipPath = await zipFile(
+      'project.zip',
+      makeZipBuffer({ 'index.html': 'x', '.env': 'KEY=1', '.git/config': 'y', '.DS_Store': 'z' }),
+    )
+    const result = await extractZipToStorage({ zipPath, storage, siteId: SITE_ID })
+    expect(result.fileCount).toBe(1)
+    expect(storage.names()).toEqual([`sites/${SITE_ID}/index.html`])
+  })
+
+  it.each([
+    ['UTF-8', [0xe8, 0xa1, 0xa8]],
+    ['Shift_JIS', [0x95, 0x5c]],
+  ])('restores unflagged %s file names', async (_encoding, bytes) => {
+    // Pad with ASCII so the replacement keeps the length recorded in the zip.
+    const placeholder = 'Z'.repeat(bytes.length)
+    const zip = Buffer.from(makeZipBuffer({ 'index.html': 'x', [`${placeholder}.txt`]: 'y' }))
+    for (let at = zip.indexOf(placeholder); at >= 0; at = zip.indexOf(placeholder)) {
+      Buffer.from(bytes).copy(zip, at)
+    }
+    const zipPath = await zipFile('names.zip', zip)
+    const result = await extractZipToStorage({ zipPath, storage, siteId: SITE_ID })
+    expect(result.objectNames).toContain(`sites/${SITE_ID}/表.txt`)
+  })
+
+  it('declares UTF-8 only for text that provably is', async () => {
+    const zipPath = await zipFile(
+      'charset.zip',
+      makeZipBuffer({
+        'index.html': '<h1>こんにちは</h1>',
+        'ascii.txt': 'hello',
+        'sjis.txt': new Uint8Array([0x95, 0x5c, 0x8e, 0x86]),
+      }),
+    )
+    await extractZipToStorage({ zipPath, storage, siteId: SITE_ID })
+    const type = async (name: string) =>
+      (await storage.getInfo(`sites/${SITE_ID}/${name}`))?.contentType
+    expect(await type('index.html')).toBe('text/html; charset=utf-8')
+    expect(await type('ascii.txt')).toBe('text/plain')
+    expect(await type('sjis.txt')).toBe('text/plain')
+  })
+
+  it('rejects a damaged entry before uploading anything', async () => {
+    const files: Record<string, string> = { 'index.html': 'x' }
+    for (let i = 0; i < 20; i += 1) files[`f${i}.txt`] = 'content '.repeat(200)
+    const zip = Buffer.from(makeZipBuffer(files))
+    const at = zip.indexOf('f7.txt') + 'f7.txt'.length
+    zip.fill(0xff, at, at + 8)
+    const zipPath = await zipFile('damaged.zip', zip)
+    await expect(extractZipToStorage({ zipPath, storage, siteId: SITE_ID })).rejects.toMatchObject({
+      status: 400,
+    })
+    expect(storage.objects.size).toBe(0)
+  })
+
+  it('rejects contents that do not match their checksum', async () => {
+    // Stored (level 0) data has no structure of its own to break.
+    const zip = Buffer.from(zipSync({ 'index.html': [Buffer.from('original'), { level: 0 }] }))
+    zip.write('tampered', zip.indexOf('original'))
+    const zipPath = await zipFile('crc.zip', zip)
+    await expect(extractZipToStorage({ zipPath, storage, siteId: SITE_ID })).rejects.toMatchObject({
+      code: 'zip_invalid',
+    })
+    expect(storage.objects.size).toBe(0)
+  })
+
+  it('stops writing once a storage error has surfaced', async () => {
+    const files: Record<string, string> = { 'index.html': 'x' }
+    for (let i = 0; i < 50; i += 1) files[`f${i}.txt`] = 'x'
+    const zipPath = await zipFile('many.zip', makeZipBuffer(files))
+    vi.spyOn(storage, 'save').mockRejectedValueOnce(new Error('gcs down'))
+    await expect(extractZipToStorage({ zipPath, storage, siteId: SITE_ID })).rejects.toThrow(
+      'gcs down',
+    )
+    const written = storage.objects.size
+    expect(written).toBeLessThan(10)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(storage.objects.size).toBe(written)
   })
 })

@@ -14,7 +14,12 @@ import {
   STAGING_PREFIX,
   siteObjectPrefix,
 } from '@altdrop/shared/meta-keys'
-import { type ObjectInfo, PreconditionFailedError, type StoragePort } from '@altdrop/storage/port'
+import {
+  type ObjectInfo,
+  ObjectNotFoundError,
+  PreconditionFailedError,
+  type StoragePort,
+} from '@altdrop/storage/port'
 
 export interface Logger {
   info(message: string, fields?: Record<string, unknown>): void
@@ -88,6 +93,34 @@ function siteIdOfMeta(obj: ObjectInfo): string | null {
   return isSiteId(siteId) ? siteId : null
 }
 
+/**
+ * Move a marker to state=deleting with a precondition, so a concurrent run,
+ * extension or finalize and this deletion can never both proceed. Returns
+ * false when someone else changed the site since it was listed.
+ */
+async function claimForDeletion(
+  storage: StoragePort,
+  obj: ObjectInfo,
+  siteId: string,
+  logger: Logger,
+  stats: CleanupStats,
+): Promise<boolean> {
+  try {
+    await storage.setMetadata(
+      obj.name,
+      { state: 'deleting' },
+      { ifMetagenerationMatch: obj.metageneration },
+    )
+    return true
+  } catch (err) {
+    const lostRace = err instanceof PreconditionFailedError || err instanceof ObjectNotFoundError
+    if (!lostRace) throw err
+    stats.skippedByPrecondition += 1
+    logger.info('skipped site: concurrent state transition', { siteId })
+    return false
+  }
+}
+
 /** Phase 1: delete sites whose expires-at has passed. */
 async function deleteExpiredSites(
   storage: StoragePort,
@@ -103,23 +136,8 @@ async function deleteExpiredSites(
     try {
       let state = meta.state
       if (state === 'active' && isExpired(meta, now)) {
-        try {
-          // Transition with a precondition so concurrent runs cannot both proceed.
-          await storage.setMetadata(
-            obj.name,
-            { state: 'deleting' },
-            { ifMetagenerationMatch: obj.metageneration },
-          )
-          state = 'deleting'
-        } catch (err) {
-          if (err instanceof PreconditionFailedError) {
-            // Another process is handling this site — skip it.
-            stats.skippedByPrecondition += 1
-            logger.info('skipped site: concurrent state transition', { siteId })
-            continue
-          }
-          throw err
-        }
+        if (!(await claimForDeletion(storage, obj, siteId, logger, stats))) continue
+        state = 'deleting'
       }
       if (state === 'deleting') {
         await deletePrefix(storage, siteObjectPrefix(siteId), stats)
@@ -151,6 +169,8 @@ async function gcStaleUploads(
     if (meta.state !== 'uploading' || Date.parse(meta.createdAt) >= cutoff) continue
 
     try {
+      // The upload may be finalizing at this very moment.
+      if (!(await claimForDeletion(storage, obj, siteId, logger, stats))) continue
       await deletePrefix(storage, `${STAGING_PREFIX}${siteId}/`, stats)
       // Partially extracted files from a failed finalize.
       await deletePrefix(storage, siteObjectPrefix(siteId), stats)
@@ -170,11 +190,15 @@ async function gcOrphanPrefixes(
   logger: Logger,
   stats: CleanupStats,
 ): Promise<void> {
+  // Order matters: a site's marker is created before its first object, so any
+  // prefix seen here already has its marker by the time markers are listed.
+  // Listing markers first would delete a site published between the two calls.
+  const prefixes = await storage.listPrefixes(SITES_PREFIX, '/')
   const metaIds = new Set<string>()
   for (const obj of await storage.list(META_PREFIX)) {
     metaIds.add(obj.name.slice(META_PREFIX.length))
   }
-  for (const prefix of await storage.listPrefixes(SITES_PREFIX, '/')) {
+  for (const prefix of prefixes) {
     // "sites/{siteId}/" → "{siteId}"
     const siteId = prefix.slice(SITES_PREFIX.length).replace(/\/$/, '')
     if (metaIds.has(siteId)) continue

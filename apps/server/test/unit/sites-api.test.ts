@@ -405,7 +405,7 @@ describe('redeploy flow', () => {
     expect(tooBig.status).toBe(413)
   })
 
-  it('finalize on an active site replaces content, deletes stale files, resets expiry', async () => {
+  it('finalize on an active site replaces content, deletes stale files, renews expiry', async () => {
     const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
     const { app, storage } = makeApp()
     const meta = await seedSite(
@@ -427,7 +427,7 @@ describe('redeploy flow', () => {
     })
     expect(res.status).toBe(200)
     const { site } = (await res.json()) as { site: SiteSummary }
-    // Expiry reset to now + 30d.
+    // 3 days left -> renewed to now + 30d.
     expect(site.expiresAt).toBe(new Date(NOW.getTime() + 30 * DAY).toISOString())
     // Stale diff: old.css removed, new files present, content replaced.
     expect(await storage.read(`sites/${meta.siteId}/old.css`)).toBeNull()
@@ -439,6 +439,20 @@ describe('redeploy flow', () => {
       .map((c) => JSON.parse(String(c[0])))
       .find((e) => e.event === 'site.redeploy')
     expect(audit).toMatchObject({ siteId: meta.siteId, action: 'redeploy' })
+  })
+
+  it('never shortens an expiry the owner already extended', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { app, storage } = makeApp()
+    const expiresAt = new Date(NOW.getTime() + 75 * DAY).toISOString()
+    const meta = await seedSite(storage, { siteId: sid('extended'), expiresAt })
+    await storage.save(stagingObjectName(meta.siteId), makeZipBuffer({ 'index.html': 'new' }))
+    const res = await app.request(`/api/sites/${meta.siteId}/finalize`, {
+      method: 'POST',
+      headers: asUser(OWNER),
+    })
+    const { site } = (await res.json()) as { site: SiteSummary }
+    expect(site.expiresAt).toBe(expiresAt)
   })
 
   it('a failed redeploy leaves the existing site fully intact', async () => {
@@ -476,5 +490,56 @@ describe('/gcs-upload proxy registration', () => {
       body: 'x',
     })
     expect(res.status).toBe(404)
+  })
+})
+
+describe('sites being deleted', () => {
+  it('cannot be extended or finalized back to life', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('dying'), state: 'deleting' })
+    await storage.save(stagingObjectName(meta.siteId), makeZipBuffer({ 'index.html': 'x' }))
+    const extended = await app.request(`/api/sites/${meta.siteId}`, {
+      method: 'PATCH',
+      headers: jsonHeaders(OWNER),
+      body: json({ extendDays: 1 }),
+    })
+    expect(extended.status).toBe(409)
+    const finalized = await app.request(`/api/sites/${meta.siteId}/finalize`, {
+      method: 'POST',
+      headers: asUser(OWNER),
+    })
+    expect(finalized.status).toBe(409)
+    expect((await readMeta(storage, meta.siteId))?.meta.state).toBe('deleting')
+  })
+
+  it('stop being served even when the deletion fails half-way, and can be retried', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('half') }, { 'index.html': 'x' })
+    const target = `sites/${meta.siteId}/index.html`
+    const del = () =>
+      app.request(`/api/sites/${meta.siteId}`, { method: 'DELETE', headers: asUser(OWNER) })
+
+    storage.failDeletes.add(target)
+    expect((await del()).status).toBe(500)
+    const served = await app.request(`/s/${meta.siteId}/`, { headers: asSiteUser(OWNER) })
+    expect(served.status).toBe(404)
+
+    storage.failDeletes.delete(target)
+    expect((await del()).status).toBe(204)
+    expect(storage.names()).toEqual([])
+  })
+
+  it('an unfinished upload can be deleted by its owner', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('stuck'), state: 'uploading' })
+    const res = await app.request(`/api/sites/${meta.siteId}`, {
+      method: 'DELETE',
+      headers: asUser(OWNER),
+    })
+    expect(res.status).toBe(204)
+    expect(storage.names()).toEqual([])
   })
 })

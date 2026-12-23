@@ -25,12 +25,13 @@ import {
 import { PreconditionFailedError } from '@altdrop/storage/port'
 import { zValidator } from '@hono/zod-validator'
 import { Hono } from 'hono'
+import pLimit from 'p-limit'
 import type { AppContext, AppEnv } from '../context.js'
 import { isAdmin } from '../env.js'
 import { audit } from '../lib/audit.js'
 import { setBounded } from '../lib/bounded-map.js'
 import { ApiError } from '../lib/errors.js'
-import { computeExtendedExpiry, initialExpiresAt } from '../lib/expiry.js'
+import { computeExtendedExpiry, initialExpiresAt, redeployedExpiry } from '../lib/expiry.js'
 import { extractZipToStorage } from '../lib/extract.js'
 import { createMeta, type MetaRecord, readMeta, toSummary, updateMeta } from '../lib/meta.js'
 import { newSiteId } from '../lib/site-id.js'
@@ -39,6 +40,7 @@ import { csrfGuard } from '../middleware/csrf.js'
 // Management API (/api/*). Composed with method chaining for Hono RPC typing.
 
 const SITE_ID_RETRY = 5
+const DELETE_CONCURRENCY = 16
 /** Cap on pending emulate-mode upload sessions (abandoned uploads never delete). */
 const MAX_UPLOAD_SESSIONS = 1000
 
@@ -75,6 +77,8 @@ async function startUploadSession(
 async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) {
   const { meta, metageneration } = await requireMeta(ctx, siteId)
   if (!canModify(ctx, meta, userEmail)) throw new ApiError(403, 'forbidden')
+  // Its objects are being removed right now; reactivating it would lose them.
+  if (meta.state === 'deleting') throw new ApiError(409, 'not_active')
 
   const stagingName = stagingObjectName(siteId)
   const staging = await ctx.storage.getInfo(stagingName)
@@ -104,8 +108,8 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
     const sitePrefix = siteObjectPrefix(siteId)
     const existingBefore = isRedeploy ? await ctx.storage.list(sitePrefix) : []
 
-    // Plan-level validation failures throw BEFORE any object is uploaded,
-    // leaving an existing (redeployed) site fully intact.
+    // Every validation failure (plan, sizes, checksums) throws BEFORE any
+    // object is uploaded, leaving an existing (redeployed) site fully intact.
     const result = await extractZipToStorage({
       zipPath,
       storage: ctx.storage,
@@ -115,7 +119,10 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
     if (isRedeploy) {
       const kept = new Set(result.objectNames)
       const stale = existingBefore.filter((o) => !kept.has(o.name))
-      await Promise.all(stale.map((o) => ctx.storage.delete(o.name, { ignoreNotFound: true })))
+      const limit = pLimit(DELETE_CONCURRENCY)
+      await Promise.all(
+        stale.map((o) => limit(() => ctx.storage.delete(o.name, { ignoreNotFound: true }))),
+      )
     }
 
     const now = ctx.now()
@@ -124,7 +131,7 @@ async function finalizeSite(ctx: AppContext, siteId: string, userEmail: string) 
       state: 'active',
       sizeBytes: result.totalBytes,
       fileCount: result.fileCount,
-      expiresAt: isRedeploy ? initialExpiresAt(now) : meta.expiresAt,
+      expiresAt: isRedeploy ? redeployedExpiry(meta.expiresAt, now) : meta.expiresAt,
     }
     await updateMeta(ctx.storage, updated, metageneration)
     await ctx.storage.delete(stagingName, { ignoreNotFound: true })
@@ -217,6 +224,7 @@ export function createSitesRoutes(ctx: AppContext) {
       const userEmail = c.get('userEmail')
       const { meta, metageneration } = await requireMeta(ctx, siteId)
       if (!canModify(ctx, meta, userEmail)) throw new ApiError(403, 'forbidden')
+      if (meta.state !== 'active') throw new ApiError(409, 'not_active')
       const newExpiresAt = computeExtendedExpiry(meta.expiresAt, extendDays, ctx.now())
       const updated: SiteMeta = { ...meta, expiresAt: newExpiresAt }
       await updateMeta(ctx.storage, updated, metageneration)
@@ -227,8 +235,15 @@ export function createSitesRoutes(ctx: AppContext) {
     .delete('/sites/:siteId', async (c) => {
       const siteId = c.req.param('siteId')
       const userEmail = c.get('userEmail')
-      const { meta } = await requireMeta(ctx, siteId)
+      const { meta, metageneration } = await requireMeta(ctx, siteId)
       if (!canModify(ctx, meta, userEmail)) throw new ApiError(403, 'forbidden')
+      // Leave `active` first: serving stops at once, a finalize in flight loses
+      // its precondition instead of resurrecting the site, and the daily batch
+      // finishes the job if this request dies half-way.
+      if (meta.state !== 'deleting') {
+        await updateMeta(ctx.storage, { ...meta, state: 'deleting' }, metageneration)
+        ctx.metaCache.invalidate(siteId)
+      }
       await ctx.storage.deletePrefix(siteObjectPrefix(siteId))
       await ctx.storage.delete(stagingObjectName(siteId), { ignoreNotFound: true })
       await ctx.storage.delete(metaObjectName(siteId), { ignoreNotFound: true })

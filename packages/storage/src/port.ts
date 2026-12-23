@@ -41,9 +41,21 @@ export interface ResumableSessionOptions {
   contentType?: string
 }
 
+/** Inclusive byte offsets, as in an HTTP Range request. */
+export interface ByteRange {
+  start: number
+  end: number
+}
+
 export interface StoragePort {
   getInfo(name: string): Promise<ObjectInfo | null>
   readStream(name: string): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null>
+  /**
+   * Stream the exact generation described by `info`, optionally a byte range of
+   * it. Pinning the generation keeps the body consistent with headers already
+   * derived from `info` when a redeploy overwrites the object in between.
+   */
+  openStream(info: ObjectInfo, range?: ByteRange): ReadableStream<Uint8Array>
   save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void>
   /** List all objects under a prefix (implementations paginate internally). */
   list(prefix: string): Promise<ObjectInfo[]>

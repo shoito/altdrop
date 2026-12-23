@@ -1,12 +1,27 @@
 import { DAY_MS } from '@altdrop/shared/limits'
 import { describe, expect, it } from 'vitest'
-import { computeExtendedExpiry, initialExpiresAt } from '../../src/server/lib/expiry.js'
+import {
+  computeExtendedExpiry,
+  initialExpiresAt,
+  redeployedExpiry,
+} from '../../src/server/lib/expiry.js'
 
 const NOW = new Date('2026-08-01T00:00:00.000Z')
 
 describe('initialExpiresAt', () => {
   it('is now + 30 days', () => {
     expect(initialExpiresAt(NOW)).toBe('2026-08-31T00:00:00.000Z')
+  })
+})
+
+describe('redeployedExpiry', () => {
+  it.each([
+    ['nearly expired', 3, 30],
+    ['already expired', -1, 30],
+    ['extended beyond the default', 75, 75],
+  ])('%s: %i days left -> %i', (_name, left, expected) => {
+    const at = (days: number) => new Date(NOW.getTime() + days * DAY_MS).toISOString()
+    expect(redeployedExpiry(at(left), NOW)).toBe(at(expected))
   })
 })
 

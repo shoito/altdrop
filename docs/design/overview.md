@@ -1,6 +1,6 @@
 # altdrop 設計概要(Overview)
 
-最終更新: 2026-08-01 / ステータス: 承認済み設計
+最終更新: 2026-12-23 / ステータス: 承認済み設計
 
 **altdrop** は組織内向けの静的サイト即席ホスティング(Cloudflare Drop の代替)。フォルダまたは zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され、IAP で保護された URL で即座に組織内へ公開される。
 
@@ -30,7 +30,7 @@
 
 ## 1. 目的
 
-- フォルダ / zip をブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop-sites.<domain>/s/{siteId}/` で即座に組織内公開される(ダッシュボードは `https://altdrop.<domain>`。配信を別オリジンにする理由は application.md §8)
+- フォルダ / zip / HTML ファイル 1 つをブラウザにドラッグ&ドロップすると、GCS に展開保存され `https://altdrop-sites.<domain>/s/{siteId}/` で即座に組織内公開される(ダッシュボードは `https://altdrop.<domain>`。配信を別オリジンにする理由は application.md §8)
 - ダッシュボードで一覧(**自分のサイトのみ**。全サイト一覧は `ADMIN_EMAILS` の管理者のみ)・期限延長・即時削除・**再デプロイ(URL 維持で中身差し替え)**ができる。期限はデフォルト 30 日、延長上限は now+90 日
 - 全体を IAP(Google Workspace)で保護。組織外からは一切アクセス不可
 
@@ -52,6 +52,7 @@
 | サーバー起点 resumable アップロード | [ADR-0009](../adr/0009-server-initiated-resumable-upload.md) |
 | index.html 必須 / 明示的な再デプロイ / 一覧は自分のみ | [0010](../adr/0010-require-index-html.md) · [0011](../adr/0011-explicit-redeploy.md) · [0012](../adr/0012-list-visibility-own-sites-only.md) |
 | 期限 30 日 + 日次 batch 削除 / アップロード上限 | [0013](../adr/0013-expiry-batch-deletion.md) · [0014](../adr/0014-upload-limits.md) |
+| 絶対パス参照の救済 / 投下物の整形(HTML 1 枚・除外リスト・日本語名) | [0022](../adr/0022-referer-rescue-for-absolute-paths.md) · [0023](../adr/0023-publish-what-was-dropped.md) |
 | 環境識別子 `prd` / Claude Code Action は Bedrock 経由 | [0015](../adr/0015-environment-identifier-prd.md) · [0016](../adr/0016-claude-code-action-via-bedrock.md) |
 | 外形監視を持たない監視設計 / WIF + GitLab Flow | [0017](../adr/0017-monitoring-without-uptime-checks.md) · [0018](../adr/0018-wif-and-gitlab-flow.md) |
 
@@ -102,7 +103,7 @@ flowchart LR
 
 | コンポーネント | 責務 |
 |---|---|
-| `apps/server`(Cloud Run service `altdrop`) | ①ダッシュボード SPA の静的配信、②`/api/*` 管理 API(作成 / finalize / 一覧 / 延長 / 削除、Hono RPC 型公開)、③`/s/{siteId}/*` サイト配信(配信オリジンのみ・ETag/304・404.html・410)、④zip 検証・展開(zip slip / zip bomb 対策)、⑤ローカル用 GCS アップロードプロキシ(`/gcs-upload/*`、emulate 時のみ)、⑥削除 / 延長の監査ログ出力 |
+| `apps/server`(Cloud Run service `altdrop`) | ①ダッシュボード SPA の静的配信、②`/api/*` 管理 API(作成 / finalize / 一覧 / 延長 / 削除、Hono RPC 型公開)、③`/s/{siteId}/*` サイト配信(配信オリジンのみ・ETag/304・Range・圧縮・404.html・410)、④zip 検証・展開(zip slip / zip bomb 対策)、⑤ローカル用 GCS アップロードプロキシ(`/gcs-upload/*`、emulate 時のみ)、⑥削除 / 延長の監査ログ出力 |
 | `apps/batch`(Cloud Run Jobs `altdrop-batch`) | 日次: 期限切れサイト削除、中断アップロード GC(24h)、孤児オブジェクト GC。冪等・再実行安全。失敗時 exit 1 → Monitoring アラート |
 | `packages/shared` | メタデータキー定義・zod スキーマ・サイズ上限等の定数の**単一の真実** |
 | `e2e` | Playwright E2E(fake-gcs-server + ビルド済み server、`AUTH_MODE=emulate`) |
@@ -135,7 +136,7 @@ DB を持たず、**GCS のオブジェクトそのものが唯一の状態**。
 | 認証 | `x-goog-iap-jwt-assertion` を JWKS で検証(ES256 / iss / aud)。**認可判断は JWT 検証結果のみ**を使い、`x-goog-authenticated-user-email` は参考情報に留める |
 | 認可 | 延長・削除・再デプロイは owner または `ADMIN_EMAILS` のみ(`canModify` 1 箇所に集約)。全サイト一覧(`scope=all`)は admin 限定 |
 | アップロードされた JS の隔離 | 配信を**別オリジン**にしてダッシュボード / API とクロスオリジンにする。API は CORS 応答を返さず、変更系は独自ヘッダ `x-altdrop-requested` を必須とし、IAP cookie は HttpOnly |
-| zip の扱い | zip slip / シンボリックリンク / 制御文字 / パス長 / エントリ数 / 展開後サイズ / **ヘッダ詐称型 zip bomb**(実 inflate バイト数を計数)を検証し、1 件でも違反すれば全体を拒否 |
+| zip の扱い | zip slip / シンボリックリンク / 制御文字 / パス長 / エントリ数 / 展開後サイズ / **ヘッダ詐称型 zip bomb**(実 inflate バイト数を計数)/ CRC-32 を検証し、1 件でも違反すれば全体を拒否。`.git` / `.env*` / OS メタデータは公開しない |
 | 秘匿値 | resumable セッション URI は bearer トークン相当として扱い(ログ出力禁止・書込先は `staging/` 固定・age=1d)。GCP は WIF、AWS は OIDC で、長期キーをリポジトリに置かない |
 | クローラー | `/robots.txt` で全面 Disallow、配信レスポンスに `X-Robots-Tag: noindex, nofollow`(IAP 配下で到達しないが多層防御) |
 

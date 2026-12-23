@@ -187,4 +187,18 @@ describe('planZipEntries', () => {
       error: { code: 'empty_zip' },
     })
   })
+
+  it('drops excluded files before looking for the single top directory', () => {
+    const result = planZipEntries(
+      entries('site/index.html', 'site/.DS_Store', '__MACOSX/site/._index.html'),
+    )
+    if (!result.ok) throw new Error('expected ok')
+    expect(result.plan.strippedPrefix).toBe('site')
+    expect(result.plan.files.map((f) => f.targetPath)).toEqual(['index.html'])
+  })
+
+  it('still validates the path of an excluded entry', () => {
+    const result = planZipEntries(entries('index.html', '__MACOSX/../../evil'))
+    expect(result).toMatchObject({ ok: false, error: { code: 'invalid_path' } })
+  })
 })

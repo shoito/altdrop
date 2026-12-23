@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { gunzipSync } from 'node:zlib'
+import { describe, expect, it, vi } from 'vitest'
 import { asSiteUser, DAY, makeApp, NOW, seedSite, sid } from '../helpers/app.js'
 
 // Requests carry the site-serving Host header: /s/* is only served there (§8).
@@ -147,5 +148,85 @@ describe('GET /s/:siteId/*', () => {
     // Bypass the API: the cached meta still serves the site.
     await storage.delete(`meta/${meta.siteId}`)
     expect((await get(app, `/s/${meta.siteId}/`)).status).toBe(200)
+  })
+
+  it('serves clean URLs from {path}.html, keeping the directory fallback', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(
+      storage,
+      { siteId: sid('clean') },
+      { 'index.html': 'x', 'about.html': 'about' },
+    )
+    const res = await get(app, `/s/${meta.siteId}/about`)
+    expect(res.status).toBe(200)
+    expect(await res.text()).toBe('about')
+    expect(res.headers.get('content-type')).toContain('text/html')
+  })
+
+  it('keeps the query string across slash redirects', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('query') }, { 'index.html': 'x' })
+    const root = await get(app, `/s/${meta.siteId}?a=1`)
+    expect(root.headers.get('location')).toBe(`/s/${meta.siteId}/?a=1`)
+    const dir = await get(app, `/s/${meta.siteId}/sub%20dir?a=1`)
+    expect(dir.headers.get('location')).toBe(`/s/${meta.siteId}/sub%20dir/?a=1`)
+  })
+
+  it('finds NFC objects for NFD links (macOS-authored HTML)', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('nfd') }, { 'ガイド.html': 'guide' })
+    const nfd = encodeURIComponent('ガイド.html'.normalize('NFD'))
+    expect((await get(app, `/s/${meta.siteId}/${nfd}`)).status).toBe(200)
+  })
+
+  it('answers byte ranges, which Safari requires to play media', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('range') }, { 'v.mp4': '0123456789' })
+    const range = (value: string, extra = {}) =>
+      get(app, `/s/${meta.siteId}/v.mp4`, { range: value, ...extra })
+
+    const probe = await range('bytes=0-1')
+    expect(probe.status).toBe(206)
+    expect(probe.headers.get('content-range')).toBe('bytes 0-1/10')
+    expect(probe.headers.get('content-length')).toBe('2')
+    expect(await probe.text()).toBe('01')
+
+    expect(await (await range('bytes=7-')).text()).toBe('789')
+    expect(await (await range('bytes=-2')).text()).toBe('89')
+
+    const beyond = await range('bytes=10-')
+    expect(beyond.status).toBe(416)
+    expect(beyond.headers.get('content-range')).toBe('bytes */10')
+
+    // Unsupported or outdated ranges get the whole file.
+    expect((await range('bytes=0-1,4-5')).status).toBe(200)
+    expect((await range('bytes=0-1', { 'if-range': '"stale"' })).status).toBe(200)
+  })
+
+  it('compresses text and still revalidates the weakened ETag', async () => {
+    const { app, storage } = makeApp()
+    const html = '<p>hello</p>'.repeat(200)
+    const meta = await seedSite(storage, { siteId: sid('gzip') }, { 'index.html': html })
+    const res = await get(app, `/s/${meta.siteId}/`, { 'accept-encoding': 'gzip' })
+    expect(res.headers.get('content-encoding')).toBe('gzip')
+    expect(res.headers.get('vary')).toBe('Accept-Encoding')
+    const body = new Uint8Array(await res.arrayBuffer())
+    expect(body.length).toBeLessThan(html.length / 4)
+    expect(gunzipSync(body).toString()).toBe(html)
+
+    const etag = res.headers.get('etag') ?? ''
+    expect(etag.startsWith('W/"')).toBe(true)
+    const again = await get(app, `/s/${meta.siteId}/`, { 'if-none-match': etag })
+    expect(again.status).toBe(304)
+  })
+
+  it('answers HEAD without opening the object', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('head') }, { 'index.html': 'hello' })
+    const open = vi.spyOn(storage, 'openStream')
+    const res = await app.request(`/s/${meta.siteId}/`, { method: 'HEAD', headers: asSiteUser() })
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-length')).toBe('5')
+    expect(open).not.toHaveBeenCalled()
   })
 })

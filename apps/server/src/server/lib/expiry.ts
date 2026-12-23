@@ -1,8 +1,17 @@
 import { DAY_MS, DEFAULT_EXPIRY_DAYS, MAX_EXPIRY_FROM_NOW_DAYS } from '@altdrop/shared/limits'
 
-/** expires-at for a newly created (or redeployed) site: now + 30 days. */
+/** expires-at for a newly created site: now + 30 days. */
 export function initialExpiresAt(now: Date): string {
   return new Date(now.getTime() + DEFAULT_EXPIRY_DAYS * DAY_MS).toISOString()
+}
+
+/**
+ * expires-at after a redeploy: at least now + 30 days, but never earlier than
+ * the expiry the owner already extended to (ADR-0024).
+ */
+export function redeployedExpiry(currentExpiresAt: string, now: Date): string {
+  const fresh = initialExpiresAt(now)
+  return Date.parse(currentExpiresAt) > Date.parse(fresh) ? currentExpiresAt : fresh
 }
 
 /**
