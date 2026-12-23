@@ -4,6 +4,8 @@ interface ConfirmDialogProps {
   open: boolean
   /** Title of the site about to be deleted, named in the dialog body. */
   siteTitle: string
+  /** An unfinished upload has no public URL to lose. */
+  uploading: boolean
   onConfirm: () => void
   onCancel: () => void
 }
@@ -14,7 +16,13 @@ const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabi
  * Delete confirmation. Deletion is immediate and unrecoverable, so the dialog
  * names the site, says so, and repeats the row's verb on the confirm button.
  */
-export function ConfirmDialog({ open, siteTitle, onConfirm, onCancel }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  open,
+  siteTitle,
+  uploading,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const headingId = useId()
@@ -69,7 +77,10 @@ export function ConfirmDialog({ open, siteTitle, onConfirm, onCancel }: ConfirmD
           サイトを削除
         </h2>
         <p id={bodyId}>
-          「{siteTitle}」を削除します。公開中の URL は今すぐ開けなくなり、元に戻せません。
+          「{siteTitle}」を削除します。
+          {uploading
+            ? 'アップロードは取り消され、もう一度ドロップし直す必要があります。'
+            : '公開中の URL は今すぐ開けなくなり、元に戻せません。'}
         </p>
         <div className="dialog-actions">
           <button type="button" className="btn btn-secondary" onClick={onCancel}>

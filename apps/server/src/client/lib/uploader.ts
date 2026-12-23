@@ -4,6 +4,9 @@
 
 const CHUNK_BYTES = 8 * 1024 * 1024
 const MAX_CHUNK_RETRIES = 3
+const RETRY_BASE_MS = 1000
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 interface ChunkResult {
   status: number
@@ -44,6 +47,7 @@ export async function uploadZip(
   url: string,
   data: Uint8Array,
   onProgress: (sentBytes: number, totalBytes: number) => void,
+  retryBaseMs = RETRY_BASE_MS,
 ): Promise<void> {
   const total = data.byteLength
   // Proxy mode (relative URL, local/E2E): fake-gcs-server's resumable protocol
@@ -53,6 +57,8 @@ export async function uploadZip(
   const chunkBytes = url.startsWith('/') ? total : CHUNK_BYTES
   let offset = 0
   let retries = 0
+  // 1s, 2s, 4s: retrying at once would spend every attempt inside one blip.
+  const backoff = () => sleep(retryBaseMs * 2 ** retries++)
   while (offset < total) {
     const end = Math.min(offset + chunkBytes, total)
     let result: ChunkResult
@@ -60,7 +66,7 @@ export async function uploadZip(
       result = await putChunk(url, data, offset, end, total, (sent) => onProgress(sent, total))
     } catch (err) {
       if (retries >= MAX_CHUNK_RETRIES) throw err
-      retries += 1
+      await backoff()
       continue
     }
     if (result.status === 200 || result.status === 201) {
@@ -73,7 +79,7 @@ export async function uploadZip(
       continue
     }
     if (result.status >= 500 && retries < MAX_CHUNK_RETRIES) {
-      retries += 1
+      await backoff()
       continue
     }
     throw new Error(`upload failed (HTTP ${result.status})`)

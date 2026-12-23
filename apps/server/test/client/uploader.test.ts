@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { uploadZip } from '../../src/client/lib/uploader.js'
+import { uploadZip as uploadZipWithBackoff } from '../../src/client/lib/uploader.js'
 
 // The production upload path (absolute session URI -> 8 MiB chunks + 308
 // continuation) never runs in integration/E2E, where the relative proxy URL
 // forces a single PUT. These tests drive it through a scripted XHR double.
+
+/** Same uploader with the retry backoff disabled. */
+const uploadZip = (url: string, data: Uint8Array, onProgress: (sent: number) => void) =>
+  uploadZipWithBackoff(url, data, onProgress, 0)
 
 const CHUNK = 8 * 1024 * 1024
 const SESSION_URL = 'https://storage.googleapis.com/upload/session'

@@ -70,6 +70,7 @@ export function App() {
             redeployTarget={redeployTarget}
             onFolder={(files: DroppedFile[]) => upload.startFolder(files, redeployTarget?.siteId)}
             onZip={(file: File) => upload.startZipFile(file, redeployTarget?.siteId)}
+            onHtml={(file: File) => upload.startHtmlFile(file, redeployTarget?.siteId)}
             // Drop-zone rejections show inline in the panel they concern.
             onError={upload.fail}
             onCancelRedeploy={() => setRedeployTarget(null)}
@@ -87,17 +88,31 @@ export function App() {
         <details className="help">
           <summary>ヘルプ / 配信制約</summary>
           <ul>
-            <li>フォルダまたは zip をドロップすると 30 日間公開されます(最長 90 日まで延長可)。</li>
+            <li>
+              フォルダ、zip、HTML ファイルのいずれかをドロップすると 30 日間公開されます(最長 90
+              日まで延長可)。
+            </li>
             <li>
               サイトのトップ階層に index.html が必要です(zip
-              の中がフォルダ1つだけの場合は、そのフォルダの直下)。
+              の中がフォルダ1つだけの場合は、そのフォルダの直下)。HTML ファイル 1
+              つだけなら、名前は何でもかまいません。
+            </li>
+            <li>.git、.env、.DS_Store などの公開に不要なファイルは自動で除外されます。</li>
+            <li>
+              公開先は /s/サイトID/ の下です。/assets/…
+              のような絶対パスの読み込みは自動で補正されますが、URL
+              のパスで画面を切り替えるアプリは、ビルド時に相対パス(Vite なら base:
+              './')とハッシュ形式のルーティングにしてください。
             </li>
             <li>zip 上限 100 MiB / 展開後 512 MiB / 5,000 ファイル。</li>
             <li>
               サイトは配信専用ドメインで動作し、ダッシュボードとはオリジンが分離されています(初回のみ
               IAP のサインインが別途必要です)。
             </li>
-            <li>再デプロイは URL を維持したまま中身を差し替えます(期限は +30 日にリセット)。</li>
+            <li>
+              再デプロイは URL を維持したまま中身を差し替えます(期限が 30 日より短ければ、今日から
+              30 日後まで延びます)。
+            </li>
           </ul>
         </details>
       </main>

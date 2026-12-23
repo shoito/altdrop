@@ -1,10 +1,11 @@
-import { DEFAULT_EXPIRY_DAYS } from '@altdrop/shared/limits'
+import { DEFAULT_EXPIRY_DAYS, MAX_EXPIRY_FROM_NOW_DAYS } from '@altdrop/shared/limits'
 import type { SiteSummary } from '@altdrop/shared/schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, readErrorMessage } from '../lib/api-client'
-import { expiryLevel, formatBytes, formatCountdown, formatDate } from '../lib/format'
-import { userError, userMessage } from '../lib/messages'
+import { atExpiryCap, expiryLevel, formatBytes, formatCountdown, formatDate } from '../lib/format'
+import { COPY_FAILED, userError, userMessage } from '../lib/messages'
+import { useCopy } from '../lib/use-copy'
 import { ConfirmDialog } from './confirm-dialog'
 
 interface SiteTableProps {
@@ -19,7 +20,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
   const queryClient = useQueryClient()
   const [confirmTarget, setConfirmTarget] = useState<SiteSummary | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [copiedSiteId, setCopiedSiteId] = useState<string | null>(null)
+  const { copied, copy } = useCopy(() => setActionError(COPY_FAILED))
 
   const sitesQuery = useQuery({
     queryKey: ['sites', scope],
@@ -54,13 +55,6 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
     onError: (err) => setActionError(userMessage(err, ACTION_FAILED)),
   })
 
-  // Same momentary confirmation as the link slip's copy button.
-  function copyUrl(site: SiteSummary) {
-    navigator.clipboard.writeText(site.url)
-    setCopiedSiteId(site.siteId)
-    setTimeout(() => setCopiedSiteId((id) => (id === site.siteId ? null : id)), 2000)
-  }
-
   if (sitesQuery.isPending) return <p className="muted">読み込み中…</p>
   if (sitesQuery.isError)
     return (
@@ -72,7 +66,8 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
     )
 
   const sites = sitesQuery.data
-  const canModify = (site: SiteSummary) => me.isAdmin || site.owner === me.email
+  const canModify = (site: SiteSummary) =>
+    me.isAdmin || site.owner.toLowerCase() === me.email.toLowerCase()
 
   return (
     <>
@@ -86,7 +81,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
         // action and the custody rule, then get out of the way.
         <p className="empty">
           {scope === 'mine'
-            ? '公開中のサイトはまだありません。フォルダか zip をドロップすると 30 日間公開されます。'
+            ? '公開中のサイトはまだありません。フォルダ、zip、HTML ファイルをドロップすると 30 日間公開されます。'
             : '公開中のサイトはありません。'}
         </p>
       ) : (
@@ -140,9 +135,12 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
                           <button
                             type="button"
                             className="btn btn-secondary btn-copy"
-                            onClick={() => copyUrl(site)}
+                            onClick={() => {
+                              setActionError(null)
+                              copy(site.url)
+                            }}
                           >
-                            {copiedSiteId === site.siteId ? 'コピーしました' : 'コピー'}
+                            {copied === site.url ? 'コピーしました' : 'コピー'}
                           </button>
                         </span>
                       )}
@@ -165,26 +163,36 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
                       {formatBytes(site.sizeBytes)}
                     </td>
                     <td className="col-actions">
-                      {canModify(site) && !uploading && (
+                      {canModify(site) && (
                         <span className="row-actions">
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            disabled={extendMutation.isPending}
-                            onClick={() => {
-                              setActionError(null)
-                              extendMutation.mutate(site.siteId)
-                            }}
-                          >
-                            +30日
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-secondary"
-                            onClick={() => onRedeploy(site)}
-                          >
-                            再デプロイ
-                          </button>
+                          {/* a stalled upload can only be thrown away */}
+                          {!uploading && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                disabled={extendMutation.isPending || atExpiryCap(site.expiresAt)}
+                                title={
+                                  atExpiryCap(site.expiresAt)
+                                    ? `延長の上限(${MAX_EXPIRY_FROM_NOW_DAYS} 日先)に達しています`
+                                    : undefined
+                                }
+                                onClick={() => {
+                                  setActionError(null)
+                                  extendMutation.mutate(site.siteId)
+                                }}
+                              >
+                                +30日
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-secondary"
+                                onClick={() => onRedeploy(site)}
+                              >
+                                再デプロイ
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             className="btn btn-danger"
@@ -205,6 +213,7 @@ export function SiteTable({ scope, me, onRedeploy }: SiteTableProps) {
       <ConfirmDialog
         open={confirmTarget !== null}
         siteTitle={confirmTarget?.title ?? ''}
+        uploading={confirmTarget?.state === 'uploading'}
         onConfirm={() => {
           if (confirmTarget) {
             setActionError(null)

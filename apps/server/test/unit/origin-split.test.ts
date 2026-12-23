@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { asSiteUser, asUser, makeApp, OWNER, SITES_ORIGIN, seedSite, sid } from '../helpers/app.js'
+import {
+  asSiteUser,
+  asUser,
+  makeApp,
+  OWNER,
+  PUBLIC_ORIGIN,
+  SITES_ORIGIN,
+  seedSite,
+  sid,
+} from '../helpers/app.js'
 
 // Host-based origin split (§8): the dashboard origin never serves uploaded
 // content, and the serving origin exposes nothing but /s/*.
@@ -83,5 +92,38 @@ describe('origin split by Host header', () => {
     const api = await app.request('/api/me', { headers: dashboardHeaders })
     expect(api.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
     expect(api.headers.get('x-frame-options')).toBe('DENY')
+  })
+
+  it('sends root-absolute references back into the site they came from', async () => {
+    const { app, storage } = makeApp()
+    const meta = await seedSite(storage, { siteId: sid('abs') }, { 'assets/app.js': 'run()' })
+    const from = (referer: string, path = '/assets/app.js?v=1', method = 'GET') =>
+      app.request(path, { method, headers: { ...sitesHeaders, referer } })
+
+    const res = await from(`${SITES_ORIGIN}/s/${meta.siteId}/sub/page.html`)
+    expect(res.status).toBe(307)
+    expect(res.headers.get('location')).toBe(`/s/${meta.siteId}/assets/app.js?v=1`)
+    // The same URL belongs to a different site for every Referer.
+    expect(res.headers.get('cache-control')).toBe('no-store')
+    expect(res.headers.get('vary')).toBe('Referer')
+
+    for (const referer of [
+      `${PUBLIC_ORIGIN}/s/${meta.siteId}/`, // not the serving origin
+      `https://evil.example/s/${meta.siteId}/`,
+      `${SITES_ORIGIN}/s/NOT-A-VALID-ID/`,
+      `${SITES_ORIGIN}/`,
+    ]) {
+      expect((await from(referer)).status, referer).toBe(404)
+    }
+    expect((await from(`${SITES_ORIGIN}/s/${meta.siteId}/`, '/x', 'POST')).status).toBe(404)
+  })
+
+  it('cannot be turned into an open redirect', async () => {
+    const { app } = makeApp()
+    const referer = `${SITES_ORIGIN}/s/${sid('open')}/`
+    const res = await app.request(`${SITES_ORIGIN}//evil.example/x`, {
+      headers: { ...sitesHeaders, referer },
+    })
+    expect(res.headers.get('location')).toBe(`/s/${sid('open')}//evil.example/x`)
   })
 })

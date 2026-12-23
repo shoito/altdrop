@@ -1,4 +1,8 @@
-import { PreconditionFailedError, type StoragePort } from '@altdrop/storage/port'
+import {
+  ObjectNotFoundError,
+  PreconditionFailedError,
+  type StoragePort,
+} from '@altdrop/storage/port'
 import type { MiddlewareHandler } from 'hono'
 import { Hono } from 'hono'
 import type { JWTVerifyGetKey } from 'jose'
@@ -7,6 +11,7 @@ import type { Env } from './env.js'
 import { ApiError } from './lib/errors.js'
 import { MetaCache } from './lib/meta-cache.js'
 import { Semaphore } from './lib/semaphore.js'
+import { refererSiteId } from './lib/serve-path.js'
 import { iapAuth } from './middleware/iap.js'
 import { createGcsUploadProxy } from './routes/gcs-upload.js'
 import { createServeRoutes } from './routes/serve.js'
@@ -27,6 +32,12 @@ export interface CreateAppOptions {
   metaCacheTtlMs?: number
 }
 
+/** Path + query exactly as requested (c.req.path is percent-decoded). */
+const rawTarget = (url: string): string => {
+  const { pathname, search } = new URL(url)
+  return `${pathname}${search}`
+}
+
 const isSitePath = (path: string): boolean => path === '/s' || path.startsWith('/s/')
 
 /** Dashboard/API responses refuse framing; /s/* and /gcs-upload/* are exempt. */
@@ -41,21 +52,28 @@ const clickjackingHeaders = (): MiddlewareHandler<AppEnv> => async (c, next) => 
 /**
  * Origin split by Host header (§8). The site-serving origin exposes /s/* only;
  * the dashboard origin sends /s/* on to the serving origin with a 308.
+ *
+ * Root-absolute references (`/assets/app.js`, the default of most bundlers)
+ * leave the site's own path, so on the serving origin they are sent back into
+ * the site they came from, identified by the Referer (ADR-0022).
  */
 const originRouting =
   (env: Env): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
     const sitePath = isSitePath(c.req.path)
     if (c.req.header('host') === env.sitesHost) {
-      if (!sitePath) return c.json({ error: 'not_found' }, 404)
-      return next()
+      if (sitePath) return next()
+      const siteId = refererSiteId(c.req.header('referer'), env.SITES_ORIGIN)
+      if (siteId && (c.req.method === 'GET' || c.req.method === 'HEAD')) {
+        // Never cached: the same URL belongs to a different site per Referer.
+        c.header('Cache-Control', 'no-store')
+        c.header('Vary', 'Referer')
+        return c.redirect(`/s/${siteId}${rawTarget(c.req.url)}`, 307)
+      }
+      return c.json({ error: 'not_found' }, 404)
     }
     if (sitePath) {
-      // Preserve the query string without parsing the whole URL: '?' cannot
-      // appear in the scheme, host, or path.
-      const q = c.req.url.indexOf('?')
-      const search = q === -1 ? '' : c.req.url.slice(q)
-      return c.redirect(`${env.SITES_ORIGIN}${c.req.path}${search}`, 308)
+      return c.redirect(`${env.SITES_ORIGIN}${rawTarget(c.req.url)}`, 308)
     }
     return next()
   }
@@ -93,6 +111,10 @@ export function createApp(options: CreateAppOptions) {
       }
       if (err instanceof PreconditionFailedError) {
         return c.json({ error: 'conflict' }, 409)
+      }
+      // The site was deleted between reading its marker and updating it.
+      if (err instanceof ObjectNotFoundError) {
+        return c.json({ error: 'not_found' }, 404)
       }
       console.error(err)
       return c.json({ error: 'internal' }, 500)

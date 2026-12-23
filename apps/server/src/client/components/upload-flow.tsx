@@ -1,6 +1,9 @@
+import { DEFAULT_EXPIRY_DAYS } from '@altdrop/shared/limits'
 import type { SiteSummary } from '@altdrop/shared/schemas'
-import { useState } from 'react'
-import { formatBytes, formatCountdown, formatDate } from '../lib/format'
+import { useEffect, useState } from 'react'
+import { daysUntilExpiry, formatBytes, formatCountdown, formatDate } from '../lib/format'
+import { COPY_FAILED } from '../lib/messages'
+import { useCopy } from '../lib/use-copy'
 import type { UploadPhase } from '../lib/use-upload'
 import type { DroppedFile } from '../lib/zip'
 import { DropZone } from './drop-zone'
@@ -10,6 +13,7 @@ interface UploadFlowProps {
   redeployTarget: SiteSummary | null
   onFolder: (files: DroppedFile[]) => void
   onZip: (file: File) => void
+  onHtml: (file: File) => void
   onError: (message: string) => void
   onCancelRedeploy: () => void
   onReset: () => void
@@ -23,18 +27,22 @@ export function UploadFlow({
   redeployTarget,
   onFolder,
   onZip,
+  onHtml,
   onError,
   onCancelRedeploy,
   onReset,
 }: UploadFlowProps) {
   const busy = phase.step === 'zipping' || phase.step === 'uploading' || phase.step === 'finalizing'
-  const [copied, setCopied] = useState(false)
+  const [copyFailed, setCopyFailed] = useState(false)
+  const { copied, copy } = useCopy(() => setCopyFailed(true))
 
-  function copyClaim(url: string) {
-    navigator.clipboard.writeText(url)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+  // Closing the tab mid-upload loses the upload; let the browser ask first.
+  useEffect(() => {
+    if (!busy) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [busy])
 
   return (
     <div className="panel">
@@ -42,14 +50,24 @@ export function UploadFlow({
       {redeployTarget && (
         <div className="banner banner-notice">
           <p className="banner-message">
-            再デプロイ対象: <strong>{redeployTarget.title}</strong>(URL は変わりません)
+            再デプロイ対象: <strong>{redeployTarget.title}</strong>(
+            {daysUntilExpiry(redeployTarget.expiresAt) > DEFAULT_EXPIRY_DAYS
+              ? 'URL も期限も変わりません'
+              : `URL は同じ、期限は今日から ${DEFAULT_EXPIRY_DAYS} 日後`}
+            )
           </p>
           <button type="button" className="btn btn-secondary" onClick={onCancelRedeploy}>
             キャンセル
           </button>
         </div>
       )}
-      <DropZone disabled={busy} onFolder={onFolder} onZip={onZip} onError={onError} />
+      <DropZone
+        disabled={busy}
+        onFolder={onFolder}
+        onZip={onZip}
+        onHtml={onHtml}
+        onError={onError}
+      />
       {phase.step === 'zipping' && (
         <p className="muted" role="status">
           zip を作成しています…
@@ -95,7 +113,7 @@ export function UploadFlow({
       )}
       {phase.step === 'done' && (
         <div className="link-slip" role="status">
-          <span className="eyebrow">引換番号</span>
+          <span className="eyebrow">公開 URL</span>
           <a className="link-slip-url" href={phase.url} target="_blank" rel="noreferrer">
             {phase.url}
           </a>
@@ -103,13 +121,25 @@ export function UploadFlow({
             <span className="link-slip-expiry">
               期限 {formatDate(phase.expiresAt)} / {formatCountdown(phase.expiresAt)}
             </span>
-            <button type="button" className="btn btn-primary" onClick={() => copyClaim(phase.url)}>
-              {copied ? 'コピーしました' : 'URL をコピー'}
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setCopyFailed(false)
+                copy(phase.url)
+              }}
+            >
+              {copied === phase.url ? 'コピーしました' : 'URL をコピー'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={onReset}>
               閉じる
             </button>
           </div>
+          {copyFailed && (
+            <p className="banner banner-error banner-message" role="alert">
+              {COPY_FAILED}
+            </p>
+          )}
         </div>
       )}
       {phase.step === 'error' && (

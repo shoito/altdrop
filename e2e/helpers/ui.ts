@@ -6,9 +6,14 @@ import { SITES_URL } from './env.js'
 // SITE_ID_PATTERN is anchored; drop the anchors to embed it in a URL pattern.
 const SITE_ID_SOURCE = SITE_ID_PATTERN.source.replace(/^\^|\$$/g, '')
 
-/** Feed a zip to the hidden ".zip picker" input on the dashboard. */
+/** The hidden zip / HTML picker input on the dashboard. */
+export function filePicker(page: Page) {
+  return page.locator('input[type="file"][accept=".zip,.html,.htm"]')
+}
+
+/** Feed a zip to the picker. */
 export async function pickZip(page: Page, zip: Uint8Array, fileName = 'site.zip'): Promise<void> {
-  await page.locator('input[type="file"][accept=".zip"]').setInputFiles({
+  await filePicker(page).setInputFiles({
     name: fileName,
     mimeType: 'application/zip',
     buffer: Buffer.from(zip),

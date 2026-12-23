@@ -4,12 +4,12 @@
 
 組織内向け静的サイト即席ホスティング(Cloudflare Drop 代替)。
 
-フォルダ / zip をブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に組織内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
+フォルダ / zip / HTML ファイル 1 つをブラウザにドラッグ&ドロップすると GCS に展開保存され、`https://altdrop-sites.<domain>/s/{siteId}/`(ダッシュボードとは別オリジン)で即座に組織内公開される。ダッシュボードで一覧・期限延長(デフォルト 30 日、上限 now+90 日)・即時削除・再デプロイ(URL 維持で中身差し替え)ができる。全体を IAP(Google Workspace)で保護し、組織外からはアクセス不可。
 
 ## 必須要件
 
 > [!IMPORTANT]
-> **デプロイ先の GCP プロジェクトは Google Cloud 組織(Google Workspace / Cloud Identity)の配下に**ある**必要がある**。組織のないプロジェクト(個人の Gmail アカウントで作ったものなど)では altdrop は動作しない。
+> **デプロイ先の GCP プロジェクトは Google Cloud 組織(Google Workspace / Cloud Identity)の配下にある必要がある**。組織のないプロジェクト(個人の Gmail アカウントで作ったものなど)では altdrop は動作しない。
 
 Cloud Run の直接 IAP 統合は **Google 管理 OAuth クライアント**を使う([ADR-0002](./docs/adr/0002-direct-iap-on-cloud-run.md))。このクライアントは組織配下のプロジェクトにしか存在しないため、組織がないと IAP が認証画面を出せない。
 

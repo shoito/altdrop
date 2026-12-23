@@ -1,4 +1,4 @@
-import { DAY_MS } from '@altdrop/shared/limits'
+import { DAY_MS, MAX_EXPIRY_FROM_NOW_DAYS } from '@altdrop/shared/limits'
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -28,6 +28,11 @@ export function formatCountdown(expiresAt: string, now: Date = new Date()): stri
   if (days === 0) return '期限切れ'
   if (days === 1) return '本日まで'
   return `あと ${days} 日`
+}
+
+/** True when extending would gain less than a day (the cap is relative to now). */
+export function atExpiryCap(expiresAt: string, now: Date = new Date()): boolean {
+  return Date.parse(expiresAt) > now.getTime() + (MAX_EXPIRY_FROM_NOW_DAYS - 1) * DAY_MS
 }
 
 /** How loud the expiry cell is: soon = within 3 days, final = last day. */

@@ -218,7 +218,7 @@ Two things are fully round (`full`), and only these two: **status badges** — t
 
 ## Components
 
-**Drop zone.** The largest object on the page and the only one with a dashed 2px Rule border — dashed because it is an opening, not an edge. Idle it is white with Counter Slate copy; on drag-over it fills with Signal Blue tint, the border goes solid Signal Blue, and the single shadow appears. It contains one line of instruction and two secondary buttons (folder / zip), never a primary button — the primary action is the drop itself.
+**Drop zone.** The largest object on the page and the only one with a dashed 2px Rule border — dashed because it is an opening, not an edge. Idle it is white with Counter Slate copy; on drag-over it fills with Signal Blue tint, the border goes solid Signal Blue, and the single shadow appears. It contains one line of instruction and two secondary buttons (folder / zip or HTML), never a primary button — the primary action is the drop itself.
 
 **Link slip.** The signature element. When a site publishes, the result is not a toast that disappears; it is a persistent block inside the upload panel with a dashed top rule echoing the drop zone, the URL set in `address` mono at 20px, a copy button, and the expiry stamped beside it in `label-caps`. It stays until dismissed, because that address is the entire reason the person came — they are about to paste it somewhere.
 

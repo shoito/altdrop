@@ -2,6 +2,7 @@ import { Readable } from 'node:stream'
 import { type Bucket, type GetFilesOptions, Storage } from '@google-cloud/storage'
 import pLimit from 'p-limit'
 import {
+  type ByteRange,
   type ObjectInfo,
   ObjectNotFoundError,
   PreconditionFailedError,
@@ -79,13 +80,21 @@ export class GcsStorage implements StoragePort {
   ): Promise<{ info: ObjectInfo; stream: ReadableStream<Uint8Array> } | null> {
     const info = await this.getInfo(name)
     if (!info) return null
-    const nodeStream = this.bucket.file(name).createReadStream()
-    return { info, stream: Readable.toWeb(nodeStream) as ReadableStream<Uint8Array> }
+    return { info, stream: this.openStream(info) }
+  }
+
+  openStream(info: ObjectInfo, range?: ByteRange): ReadableStream<Uint8Array> {
+    const nodeStream = this.bucket
+      .file(info.name, info.generation > 0 ? { generation: info.generation } : {})
+      .createReadStream(range)
+    return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>
   }
 
   async save(name: string, data: Uint8Array, opts?: SaveOptions): Promise<void> {
     try {
-      await this.bucket.file(name).save(Buffer.from(data), {
+      // Wrap instead of copying: extraction holds up to 512 MiB of these at once.
+      const body = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+      await this.bucket.file(name).save(body, {
         resumable: false,
         contentType: opts?.contentType,
         metadata: opts?.metadata ? { metadata: opts.metadata } : undefined,

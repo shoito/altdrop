@@ -8,6 +8,8 @@ export const MAX_SINGLE_FILE_BYTES = 100 * 1024 * 1024 // 100 MiB
 // GCS object name limit is 1024 bytes; leave room for the "sites/{siteId}/" prefix.
 export const MAX_ENTRY_PATH_BYTES = 500
 
+export const MAX_TITLE_LENGTH = 200
+
 export const DEFAULT_EXPIRY_DAYS = 30
 // expires-at may never exceed now + this many days (extension cap).
 export const MAX_EXPIRY_FROM_NOW_DAYS = 90

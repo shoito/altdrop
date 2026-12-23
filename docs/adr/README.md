@@ -29,6 +29,9 @@ altdrop の設計判断を、**コンテキスト → 決定 → 検討した代
 | [0019](./0019-local-bucket-seeding-via-compose.md) | ローカルエミュレータのバケットは compose の起動コマンドで用意する | 承認済み | 2026-08-02 |
 | [0020](./0020-iap-members-instead-of-workspace-domain.md) | IAP のアクセス許可は Workspace ドメイン固定ではなく IAM メンバー list で受け取る | 承認済み | 2026-08-02 |
 | [0021](./0021-sandbox-environment-naming.md) | 検証用の使い捨て環境は独立した env 名を持ち、ディレクトリごと gitignore する | 承認済み | 2026-08-02 |
+| [0022](./0022-referer-rescue-for-absolute-paths.md) | 絶対パス参照は Referer を使って元のサイトへ戻す | 承認済み | 2026-12-23 |
+| [0023](./0023-publish-what-was-dropped.md) | 投下物は公開できる形に整えてから検証する | 承認済み | 2026-12-23 |
+| [0024](./0024-redeploy-never-shortens-expiry.md) | 再デプロイは期限を短くしない([0011](./0011-explicit-redeploy.md) の期限リセットのみ置き換え) | 承認済み | 2026-12-23 |
 
 ## 運用ルール
 

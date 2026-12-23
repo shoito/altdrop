@@ -1,14 +1,14 @@
-import { DAY_MS, DEFAULT_EXPIRY_DAYS } from '@altdrop/shared/limits'
+import type { SiteSummary } from '@altdrop/shared/schemas'
 import { expect, test } from '@playwright/test'
 import { apiAs, deploySite, listSites } from '../helpers/api.js'
 import { BOB } from '../helpers/auth.js'
 import { indexHtml, makeSiteZip, uniqueMarker } from '../helpers/fixtures.js'
 import { pickZip, siteRow, waitForPublished } from '../helpers/ui.js'
 
-// Scenario 8: redeploy replaces the content at the SAME URL and resets
-// expires-at to now + 30 days. Bob may not redeploy alice's site.
+// Scenario 8: redeploy replaces the content at the SAME URL and
+// keeps an extended expiry. Bob may not redeploy alice's site.
 
-test('redeploy serves new content at the same URL and resets expiry', async ({
+test('redeploy serves new content at the same URL and keeps the extended expiry', async ({
   page,
   playwright,
   request,
@@ -17,15 +17,14 @@ test('redeploy serves new content at the same URL and resets expiry', async ({
   const markerV2 = `${marker}-v2`
   const site = await deploySite(request, makeSiteZip(marker), marker)
 
-  // Push expiry out first so the redeploy reset is observable.
+  // Push expiry beyond the default 30 days first.
   const extended = await request.patch(`/api/sites/${site.siteId}`, { data: { extendDays: 30 } })
   expect(extended.ok()).toBeTruthy()
-  const extendedExpiry = Date.parse(site.expiresAt) + 30 * DAY_MS
+  const extendedExpiry = ((await extended.json()) as { site: SiteSummary }).site.expiresAt
 
   await page.goto('/')
   await siteRow(page, marker).getByRole('button', { name: '再デプロイ' }).click()
-  await expect(page.locator('.banner-notice')).toContainText('再デプロイ対象')
-  const redeployStartedAt = Date.now()
+  await expect(page.locator('.banner-notice')).toContainText('URL も期限も変わりません')
   await pickZip(page, makeSiteZip(markerV2), `${markerV2}.zip`)
 
   const publishedId = await waitForPublished(page)
@@ -36,12 +35,9 @@ test('redeploy serves new content at the same URL and resets expiry', async ({
   expect(served.status()).toBe(200)
   expect(await served.text()).toBe(indexHtml(markerV2))
 
-  // expires-at was reset to ~now + 30 days (i.e. below the extended value).
+  // The extension survives the redeploy (ADR-0024).
   const listed = (await listSites(request)).find((s) => s.siteId === site.siteId)
-  const newExpiry = Date.parse(listed?.expiresAt ?? '')
-  expect(newExpiry).toBeLessThan(extendedExpiry)
-  expect(newExpiry).toBeGreaterThanOrEqual(redeployStartedAt + DEFAULT_EXPIRY_DAYS * DAY_MS)
-  expect(newExpiry).toBeLessThan(Date.now() + DEFAULT_EXPIRY_DAYS * DAY_MS + 60_000)
+  expect(listed?.expiresAt).toBe(extendedExpiry)
 
   // Bob cannot redeploy alice's site.
   const bob = await apiAs(playwright, BOB)
